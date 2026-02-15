@@ -1,0 +1,22 @@
+{
+  "appId": "com.multiconsole.app",
+  "productName": "MultiConsole",
+  "directories": {
+    "output": "release"
+  },
+  "files": [
+    "dist/**/*",
+    "src/main/**/*",
+    "src/preload/**/*",
+    "src/renderer/index.html"
+  ],
+  "mac": {
+    "target": "dmg"
+  },
+  "linux": {
+    "target": "AppImage"
+  },
+  "win": {
+    "target": "nsis"
+  }
+}

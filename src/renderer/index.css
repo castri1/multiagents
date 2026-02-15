@@ -1,0 +1,287 @@
+@import '@xterm/xterm/css/xterm.css';
+@import 'highlight.js/styles/github-dark.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Theme definitions */
+:root, [data-theme="github-dark"] {
+  --surface-0: #0d1117;
+  --surface-1: #161b22;
+  --surface-2: #21262d;
+  --surface-3: #30363d;
+  --accent: #58a6ff;
+  --accent-hover: #79c0ff;
+  --danger: #f85149;
+  --success: #3fb950;
+  --warning: #d29922;
+  --text-primary: #f0f6fc;
+  --text-secondary: #c9d1d9;
+  --text-muted: #8b949e;
+  --text-dim: #6e7681;
+  --scrollbar-track: #161b22;
+  --scrollbar-thumb: #30363d;
+  --scrollbar-thumb-hover: #484f58;
+}
+
+[data-theme="dracula"] {
+  --surface-0: #1e1f29;
+  --surface-1: #282a36;
+  --surface-2: #343746;
+  --surface-3: #44475a;
+  --accent: #bd93f9;
+  --accent-hover: #d0b4ff;
+  --danger: #ff5555;
+  --success: #50fa7b;
+  --warning: #f1fa8c;
+  --text-primary: #f8f8f2;
+  --text-secondary: #e2e2dc;
+  --text-muted: #a0a0a0;
+  --text-dim: #6272a4;
+  --scrollbar-track: #282a36;
+  --scrollbar-thumb: #44475a;
+  --scrollbar-thumb-hover: #6272a4;
+}
+
+[data-theme="monokai"] {
+  --surface-0: #1c1c1a;
+  --surface-1: #272822;
+  --surface-2: #383830;
+  --surface-3: #49483e;
+  --accent: #66d9ef;
+  --accent-hover: #8be3f4;
+  --danger: #f92672;
+  --success: #a6e22e;
+  --warning: #e6db74;
+  --text-primary: #f8f8f2;
+  --text-secondary: #e0e0da;
+  --text-muted: #a0a09c;
+  --text-dim: #75715e;
+  --scrollbar-track: #272822;
+  --scrollbar-thumb: #49483e;
+  --scrollbar-thumb-hover: #75715e;
+}
+
+[data-theme="nord"] {
+  --surface-0: #242933;
+  --surface-1: #2e3440;
+  --surface-2: #3b4252;
+  --surface-3: #434c5e;
+  --accent: #88c0d0;
+  --accent-hover: #8fbcbb;
+  --danger: #bf616a;
+  --success: #a3be8c;
+  --warning: #ebcb8b;
+  --text-primary: #eceff4;
+  --text-secondary: #d8dee9;
+  --text-muted: #9da7b8;
+  --text-dim: #616e88;
+  --scrollbar-track: #2e3440;
+  --scrollbar-thumb: #434c5e;
+  --scrollbar-thumb-hover: #4c566a;
+}
+
+[data-theme="solarized-dark"] {
+  --surface-0: #001e26;
+  --surface-1: #002b36;
+  --surface-2: #073642;
+  --surface-3: #094959;
+  --accent: #268bd2;
+  --accent-hover: #2aa1e3;
+  --danger: #dc322f;
+  --success: #859900;
+  --warning: #b58900;
+  --text-primary: #fdf6e3;
+  --text-secondary: #eee8d5;
+  --text-muted: #93a1a1;
+  --text-dim: #657b83;
+  --scrollbar-track: #002b36;
+  --scrollbar-thumb: #094959;
+  --scrollbar-thumb-hover: #657b83;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+/* Drag region for custom title bar */
+.drag-region {
+  -webkit-app-region: drag;
+}
+
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* xterm.js container */
+.terminal-container .xterm {
+  padding: 8px;
+}
+
+/* Markdown preview styles */
+.markdown-preview {
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.markdown-preview h1 {
+  font-size: 1.8em;
+  font-weight: 600;
+  border-bottom: 1px solid var(--surface-3);
+  padding-bottom: 0.3em;
+  margin-top: 1.5em;
+  margin-bottom: 0.8em;
+  color: var(--text-primary);
+}
+
+.markdown-preview h2 {
+  font-size: 1.4em;
+  font-weight: 600;
+  border-bottom: 1px solid var(--surface-2);
+  padding-bottom: 0.3em;
+  margin-top: 1.5em;
+  margin-bottom: 0.6em;
+  color: var(--text-primary);
+}
+
+.markdown-preview h3 {
+  font-size: 1.15em;
+  font-weight: 600;
+  margin-top: 1.2em;
+  margin-bottom: 0.5em;
+  color: var(--text-primary);
+}
+
+.markdown-preview h4, .markdown-preview h5, .markdown-preview h6 {
+  font-size: 1em;
+  font-weight: 600;
+  margin-top: 1em;
+  margin-bottom: 0.4em;
+  color: var(--text-primary);
+}
+
+.markdown-preview p {
+  margin-bottom: 0.8em;
+}
+
+.markdown-preview a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.markdown-preview a:hover {
+  text-decoration: underline;
+}
+
+.markdown-preview code {
+  background: var(--surface-1);
+  padding: 0.2em 0.4em;
+  border-radius: 4px;
+  font-size: 0.85em;
+  font-family: Menlo, Monaco, 'Courier New', monospace;
+  color: var(--text-primary);
+}
+
+.markdown-preview pre {
+  background: var(--surface-1);
+  border: 1px solid var(--surface-3);
+  border-radius: 6px;
+  padding: 12px 16px;
+  overflow-x: auto;
+  margin-bottom: 1em;
+}
+
+.markdown-preview pre code {
+  background: none;
+  padding: 0;
+  border-radius: 0;
+  font-size: 0.85em;
+  line-height: 1.6;
+}
+
+.markdown-preview blockquote {
+  border-left: 3px solid var(--surface-3);
+  padding: 0.2em 1em;
+  margin: 0.8em 0;
+  color: var(--text-muted);
+}
+
+.markdown-preview ul, .markdown-preview ol {
+  padding-left: 2em;
+  margin-bottom: 0.8em;
+}
+
+.markdown-preview li {
+  margin-bottom: 0.3em;
+}
+
+.markdown-preview ul li {
+  list-style-type: disc;
+}
+
+.markdown-preview ol li {
+  list-style-type: decimal;
+}
+
+.markdown-preview table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 1em;
+}
+
+.markdown-preview th, .markdown-preview td {
+  border: 1px solid var(--surface-3);
+  padding: 6px 12px;
+  text-align: left;
+}
+
+.markdown-preview th {
+  background: var(--surface-1);
+  font-weight: 600;
+}
+
+.markdown-preview tr:nth-child(even) {
+  background: var(--surface-0);
+}
+
+.markdown-preview hr {
+  border: none;
+  border-top: 1px solid var(--surface-2);
+  margin: 1.5em 0;
+}
+
+.markdown-preview img {
+  max-width: 100%;
+  border-radius: 6px;
+}
+
+.markdown-preview strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.markdown-preview em {
+  font-style: italic;
+}
+
+/* Override hljs background in code blocks */
+.markdown-preview pre .hljs {
+  background: transparent;
+  padding: 0;
+}
