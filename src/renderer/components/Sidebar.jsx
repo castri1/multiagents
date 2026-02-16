@@ -3,7 +3,7 @@ import { useTerminalState } from '../contexts/TerminalStateContext';
 import ThemeSelector from './ThemeSelector';
 import AISettingsModal from './AISettingsModal';
 
-export default function Sidebar({ projects, activeProjectId, onSelectProject, onAddProject, onRemoveProject }) {
+export default function Sidebar({ projects, activeProjectId, onSelectProject, onAddProject, onRemoveProject, onSetActiveTab }) {
   const [contextMenu, setContextMenu] = useState(null);
   const [editingTerminal, setEditingTerminal] = useState(null);
   const [editName, setEditName] = useState('');
@@ -26,6 +26,7 @@ export default function Sidebar({ projects, activeProjectId, onSelectProject, on
   const handleTerminalClick = (e, projectId, terminalId) => {
     e.stopPropagation();
     onSelectProject(projectId);
+    onSetActiveTab("terminal");
     focusTerminal(projectId, terminalId);
   };
 

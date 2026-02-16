@@ -128,6 +128,40 @@ function registerIpcHandlers() {
     }
   });
 
+  ipcMain.handle('fs:readdir-recursive', async (_, projectPath) => {
+    const IGNORE = new Set([
+      'node_modules', '.git', '.next', '.nuxt', 'dist', 'build', 'out',
+      '.cache', '.turbo', 'coverage', '__pycache__', '.pytest_cache',
+      '.venv', 'venv', '.tox',
+    ]);
+    const MAX_FILES = 10000;
+    const results = [];
+
+    async function walk(dir, rel) {
+      if (results.length >= MAX_FILES) return;
+      let entries;
+      try {
+        entries = await fs.promises.readdir(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        if (results.length >= MAX_FILES) break;
+        if (entry.name.startsWith('.')) continue;
+        if (IGNORE.has(entry.name)) continue;
+        const relPath = rel ? rel + '/' + entry.name : entry.name;
+        if (entry.isDirectory()) {
+          await walk(path.join(dir, entry.name), relPath);
+        } else {
+          results.push(relPath);
+        }
+      }
+    }
+
+    await walk(projectPath, '');
+    return results;
+  });
+
   ipcMain.handle('fs:readfile', async (_, filePath) => {
     try {
       const stats = await fs.promises.stat(filePath);

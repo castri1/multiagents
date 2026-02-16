@@ -117,6 +117,7 @@ export default function App() {
           onSelectProject={setActiveProjectId}
           onAddProject={() => setShowAddModal(true)}
           onRemoveProject={handleRemoveProject}
+          onSetActiveTab={setActiveTab}
         />
 
         <main className="flex-1 flex flex-col min-w-0 pt-8">

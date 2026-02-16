@@ -297,7 +297,8 @@ function App() {
     onAddProject: function onAddProject() {
       return setShowAddModal(true);
     },
-    onRemoveProject: handleRemoveProject
+    onRemoveProject: handleRemoveProject,
+    onSetActiveTab: setActiveTab
   }), /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("main", {
     className: "flex-1 flex flex-col min-w-0 pt-8"
   }, showRestoreBanner && /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("div", {
@@ -1562,6 +1563,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */ });
 /* harmony import */ var react__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! react */ "./node_modules/.pnpm/react@18.3.1/node_modules/react/index.js");
 /* harmony import */ var react__WEBPACK_IMPORTED_MODULE_0___default = /*#__PURE__*/__webpack_require__.n(react__WEBPACK_IMPORTED_MODULE_0__);
+/* harmony import */ var _utils_fuzzyMatch__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ../utils/fuzzyMatch */ "./src/renderer/utils/fuzzyMatch.js");
 function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }
 function ownKeys(e, r) { var t = Object.keys(e); if (Object.getOwnPropertySymbols) { var o = Object.getOwnPropertySymbols(e); r && (o = o.filter(function (r) { return Object.getOwnPropertyDescriptor(e, r).enumerable; })), t.push.apply(t, o); } return t; }
 function _objectSpread(e) { for (var r = 1; r < arguments.length; r++) { var t = null != arguments[r] ? arguments[r] : {}; r % 2 ? ownKeys(Object(t), !0).forEach(function (r) { _defineProperty(e, r, t[r]); }) : Object.getOwnPropertyDescriptors ? Object.defineProperties(e, Object.getOwnPropertyDescriptors(t)) : ownKeys(Object(t)).forEach(function (r) { Object.defineProperty(e, r, Object.getOwnPropertyDescriptor(t, r)); }); } return e; }
@@ -1576,22 +1578,7 @@ function _arrayLikeToArray(r, a) { (null == a || a > r.length) && (a = r.length)
 function _iterableToArrayLimit(r, l) { var t = null == r ? null : "undefined" != typeof Symbol && r[Symbol.iterator] || r["@@iterator"]; if (null != t) { var e, n, i, u, a = [], f = !0, o = !1; try { if (i = (t = t.call(r)).next, 0 === l) { if (Object(t) !== t) return; f = !1; } else for (; !(f = (e = i.call(t)).done) && (a.push(e.value), a.length !== l); f = !0); } catch (r) { o = !0, n = r; } finally { try { if (!f && null != t["return"] && (u = t["return"](), Object(u) !== u)) return; } finally { if (o) throw n; } } return a; } }
 function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
 
-function fuzzyMatch(query, text) {
-  var lower = text.toLowerCase();
-  var q = query.toLowerCase();
-  var qi = 0;
-  var score = 0;
-  var lastMatchIdx = -1;
-  for (var i = 0; i < lower.length && qi < q.length; i++) {
-    if (lower[i] === q[qi]) {
-      score += lastMatchIdx === i - 1 ? 10 : 1;
-      if (i === 0 || text[i - 1] === ' ' || text[i - 1] === '/') score += 5;
-      lastMatchIdx = i;
-      qi++;
-    }
-  }
-  return qi === q.length ? score : 0;
-}
+
 function CommandPalette(_ref) {
   var isOpen = _ref.isOpen,
     onClose = _ref.onClose,
@@ -1728,7 +1715,7 @@ function CommandPalette(_ref) {
     if (!query.trim()) return items;
     return items.map(function (item) {
       return _objectSpread(_objectSpread({}, item), {}, {
-        score: fuzzyMatch(query, item.label) + fuzzyMatch(query, item.category) * 0.3
+        score: (0,_utils_fuzzyMatch__WEBPACK_IMPORTED_MODULE_1__["default"])(query, item.label) + (0,_utils_fuzzyMatch__WEBPACK_IMPORTED_MODULE_1__["default"])(query, item.category) * 0.3
       });
     }).filter(function (item) {
       return item.score > 0;
@@ -2363,6 +2350,133 @@ function EnvVarsEditor(_ref) {
     className: "px-2.5 py-1 text-xs bg-accent text-white rounded hover:bg-accent-hover transition disabled:opacity-40"
   }, "Add")));
 }
+
+/***/ },
+
+/***/ "./src/renderer/components/FileAutocomplete.jsx"
+/*!******************************************************!*\
+  !*** ./src/renderer/components/FileAutocomplete.jsx ***!
+  \******************************************************/
+(__unused_webpack_module, __webpack_exports__, __webpack_require__) {
+
+"use strict";
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   "default": () => (__WEBPACK_DEFAULT_EXPORT__)
+/* harmony export */ });
+/* harmony import */ var react__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! react */ "./node_modules/.pnpm/react@18.3.1/node_modules/react/index.js");
+/* harmony import */ var react__WEBPACK_IMPORTED_MODULE_0___default = /*#__PURE__*/__webpack_require__.n(react__WEBPACK_IMPORTED_MODULE_0__);
+/* harmony import */ var _utils_fuzzyMatch__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ../utils/fuzzyMatch */ "./src/renderer/utils/fuzzyMatch.js");
+function _slicedToArray(r, e) { return _arrayWithHoles(r) || _iterableToArrayLimit(r, e) || _unsupportedIterableToArray(r, e) || _nonIterableRest(); }
+function _nonIterableRest() { throw new TypeError("Invalid attempt to destructure non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method."); }
+function _unsupportedIterableToArray(r, a) { if (r) { if ("string" == typeof r) return _arrayLikeToArray(r, a); var t = {}.toString.call(r).slice(8, -1); return "Object" === t && r.constructor && (t = r.constructor.name), "Map" === t || "Set" === t ? Array.from(r) : "Arguments" === t || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(t) ? _arrayLikeToArray(r, a) : void 0; } }
+function _arrayLikeToArray(r, a) { (null == a || a > r.length) && (a = r.length); for (var e = 0, n = Array(a); e < a; e++) n[e] = r[e]; return n; }
+function _iterableToArrayLimit(r, l) { var t = null == r ? null : "undefined" != typeof Symbol && r[Symbol.iterator] || r["@@iterator"]; if (null != t) { var e, n, i, u, a = [], f = !0, o = !1; try { if (i = (t = t.call(r)).next, 0 === l) { if (Object(t) !== t) return; f = !1; } else for (; !(f = (e = i.call(t)).done) && (a.push(e.value), a.length !== l); f = !0); } catch (r) { o = !0, n = r; } finally { try { if (!f && null != t["return"] && (u = t["return"](), Object(u) !== u)) return; } finally { if (o) throw n; } } return a; } }
+function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
+
+
+var FileAutocomplete = /*#__PURE__*/(0,react__WEBPACK_IMPORTED_MODULE_0__.forwardRef)(function FileAutocomplete(_ref, ref) {
+  var files = _ref.files,
+    query = _ref.query,
+    position = _ref.position,
+    onSelect = _ref.onSelect,
+    onClose = _ref.onClose;
+  var _useState = (0,react__WEBPACK_IMPORTED_MODULE_0__.useState)(0),
+    _useState2 = _slicedToArray(_useState, 2),
+    selectedIndex = _useState2[0],
+    setSelectedIndex = _useState2[1];
+  var listRef = (0,react__WEBPACK_IMPORTED_MODULE_0__.useRef)(null);
+  var filtered = (0,react__WEBPACK_IMPORTED_MODULE_0__.useMemo)(function () {
+    if (!query) return files.slice(0, 10);
+    return files.map(function (f) {
+      return {
+        path: f,
+        score: (0,_utils_fuzzyMatch__WEBPACK_IMPORTED_MODULE_1__["default"])(query, f)
+      };
+    }).filter(function (f) {
+      return f.score > 0;
+    }).sort(function (a, b) {
+      return b.score - a.score;
+    }).slice(0, 10).map(function (f) {
+      return f.path;
+    });
+  }, [files, query]);
+  (0,react__WEBPACK_IMPORTED_MODULE_0__.useEffect)(function () {
+    setSelectedIndex(0);
+  }, [filtered]);
+  (0,react__WEBPACK_IMPORTED_MODULE_0__.useEffect)(function () {
+    var _listRef$current;
+    var el = (_listRef$current = listRef.current) === null || _listRef$current === void 0 ? void 0 : _listRef$current.children[selectedIndex];
+    if (el) el.scrollIntoView({
+      block: 'nearest'
+    });
+  }, [selectedIndex]);
+  (0,react__WEBPACK_IMPORTED_MODULE_0__.useImperativeHandle)(ref, function () {
+    return {
+      handleKeyDown: function handleKeyDown(e) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          setSelectedIndex(function (prev) {
+            return Math.min(prev + 1, filtered.length - 1);
+          });
+          return true;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          setSelectedIndex(function (prev) {
+            return Math.max(prev - 1, 0);
+          });
+          return true;
+        }
+        if (e.key === 'Enter' || e.key === 'Tab') {
+          e.preventDefault();
+          if (filtered[selectedIndex]) onSelect(filtered[selectedIndex]);
+          return true;
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          onClose();
+          return true;
+        }
+        return false;
+      }
+    };
+  });
+  if (filtered.length === 0) return null;
+  return /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("div", {
+    className: "absolute z-[60] rounded-md shadow-xl overflow-hidden",
+    style: {
+      top: position.top,
+      left: position.left,
+      width: 360,
+      backgroundColor: '#1c2128',
+      border: '1px solid #30363d'
+    }
+  }, /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("div", {
+    ref: listRef,
+    className: "max-h-[200px] overflow-y-auto py-1"
+  }, filtered.map(function (filePath, idx) {
+    var parts = filePath.split('/');
+    var fileName = parts.pop();
+    var dir = parts.join('/');
+    var isSelected = idx === selectedIndex;
+    return /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("div", {
+      key: filePath,
+      className: "flex items-center px-3 py-1.5 cursor-pointer transition-colors text-sm ".concat(isSelected ? 'bg-accent/20 text-white' : 'text-gray-300 hover:bg-surface-3'),
+      onClick: function onClick() {
+        return onSelect(filePath);
+      },
+      onMouseEnter: function onMouseEnter() {
+        return setSelectedIndex(idx);
+      }
+    }, /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("span", {
+      className: "truncate text-white"
+    }, fileName), dir && /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("span", {
+      className: "ml-2 text-xs text-gray-500 truncate"
+    }, dir, "/"));
+  })));
+});
+/* harmony default export */ const __WEBPACK_DEFAULT_EXPORT__ = (FileAutocomplete);
 
 /***/ },
 
@@ -3527,12 +3641,14 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */ });
 /* harmony import */ var react__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! react */ "./node_modules/.pnpm/react@18.3.1/node_modules/react/index.js");
 /* harmony import */ var react__WEBPACK_IMPORTED_MODULE_0___default = /*#__PURE__*/__webpack_require__.n(react__WEBPACK_IMPORTED_MODULE_0__);
+/* harmony import */ var _FileAutocomplete__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./FileAutocomplete */ "./src/renderer/components/FileAutocomplete.jsx");
 function _slicedToArray(r, e) { return _arrayWithHoles(r) || _iterableToArrayLimit(r, e) || _unsupportedIterableToArray(r, e) || _nonIterableRest(); }
 function _nonIterableRest() { throw new TypeError("Invalid attempt to destructure non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method."); }
 function _unsupportedIterableToArray(r, a) { if (r) { if ("string" == typeof r) return _arrayLikeToArray(r, a); var t = {}.toString.call(r).slice(8, -1); return "Object" === t && r.constructor && (t = r.constructor.name), "Map" === t || "Set" === t ? Array.from(r) : "Arguments" === t || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(t) ? _arrayLikeToArray(r, a) : void 0; } }
 function _arrayLikeToArray(r, a) { (null == a || a > r.length) && (a = r.length); for (var e = 0, n = Array(a); e < a; e++) n[e] = r[e]; return n; }
 function _iterableToArrayLimit(r, l) { var t = null == r ? null : "undefined" != typeof Symbol && r[Symbol.iterator] || r["@@iterator"]; if (null != t) { var e, n, i, u, a = [], f = !0, o = !1; try { if (i = (t = t.call(r)).next, 0 === l) { if (Object(t) !== t) return; f = !1; } else for (; !(f = (e = i.call(t)).done) && (a.push(e.value), a.length !== l); f = !0); } catch (r) { o = !0, n = r; } finally { try { if (!f && null != t["return"] && (u = t["return"](), Object(u) !== u)) return; } finally { if (o) throw n; } } return a; } }
 function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
+
 
 var AGENTS = [{
   id: 'claude',
@@ -3551,9 +3667,37 @@ var AGENTS = [{
   label: 'Custom',
   command: ''
 }];
+function getCaretCoordinates(textarea, position) {
+  var mirror = document.createElement('div');
+  var style = window.getComputedStyle(textarea);
+  var props = ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'wordSpacing', 'textIndent', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'boxSizing', 'whiteSpace', 'wordWrap', 'overflowWrap'];
+  mirror.style.position = 'absolute';
+  mirror.style.visibility = 'hidden';
+  mirror.style.overflow = 'hidden';
+  mirror.style.width = style.width;
+  for (var _i = 0, _props = props; _i < _props.length; _i++) {
+    var p = _props[_i];
+    mirror.style[p] = style[p];
+  }
+  var text = textarea.value.substring(0, position);
+  mirror.textContent = text;
+  var span = document.createElement('span');
+  span.textContent = textarea.value.substring(position) || '.';
+  mirror.appendChild(span);
+  document.body.appendChild(mirror);
+  var rect = textarea.getBoundingClientRect();
+  var top = span.offsetTop - textarea.scrollTop + rect.top;
+  var left = span.offsetLeft + rect.left;
+  document.body.removeChild(mirror);
+  return {
+    top: top,
+    left: left
+  };
+}
 function GeneratePlanModal(_ref) {
   var onGenerate = _ref.onGenerate,
-    onClose = _ref.onClose;
+    onClose = _ref.onClose,
+    projectPath = _ref.projectPath;
   var _useState = (0,react__WEBPACK_IMPORTED_MODULE_0__.useState)('claude'),
     _useState2 = _slicedToArray(_useState, 2),
     agentId = _useState2[0],
@@ -3568,17 +3712,36 @@ function GeneratePlanModal(_ref) {
     setDescription = _useState6[1];
   var backdropRef = (0,react__WEBPACK_IMPORTED_MODULE_0__.useRef)(null);
   var textareaRef = (0,react__WEBPACK_IMPORTED_MODULE_0__.useRef)(null);
+  var overlayRef = (0,react__WEBPACK_IMPORTED_MODULE_0__.useRef)(null);
+  var autocompleteRef = (0,react__WEBPACK_IMPORTED_MODULE_0__.useRef)(null);
+  var _useState7 = (0,react__WEBPACK_IMPORTED_MODULE_0__.useState)([]),
+    _useState8 = _slicedToArray(_useState7, 2),
+    files = _useState8[0],
+    setFiles = _useState8[1];
+  var _useState9 = (0,react__WEBPACK_IMPORTED_MODULE_0__.useState)(null),
+    _useState0 = _slicedToArray(_useState9, 2),
+    autocomplete = _useState0[0],
+    setAutocomplete = _useState0[1]; // { atIndex, query, position }
+
+  // Load project files
+  (0,react__WEBPACK_IMPORTED_MODULE_0__.useEffect)(function () {
+    if (projectPath && window.api.readDirRecursive) {
+      window.api.readDirRecursive(projectPath).then(function (f) {
+        return setFiles(f || []);
+      });
+    }
+  }, [projectPath]);
   (0,react__WEBPACK_IMPORTED_MODULE_0__.useEffect)(function () {
     var _textareaRef$current;
     (_textareaRef$current = textareaRef.current) === null || _textareaRef$current === void 0 || _textareaRef$current.focus();
     var handler = function handler(e) {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !autocomplete) onClose();
     };
     window.addEventListener('keydown', handler);
     return function () {
       return window.removeEventListener('keydown', handler);
     };
-  }, [onClose]);
+  }, [onClose, autocomplete]);
   var handleBackdropClick = function handleBackdropClick(e) {
     if (e.target === backdropRef.current) onClose();
   };
@@ -3595,12 +3758,124 @@ function GeneratePlanModal(_ref) {
       description: description.trim()
     });
   };
+
+  // Sync scroll between textarea and overlay
+  var handleScroll = (0,react__WEBPACK_IMPORTED_MODULE_0__.useCallback)(function () {
+    if (overlayRef.current && textareaRef.current) {
+      overlayRef.current.scrollTop = textareaRef.current.scrollTop;
+    }
+  }, []);
+  var detectAtMention = (0,react__WEBPACK_IMPORTED_MODULE_0__.useCallback)(function (value, cursorPos) {
+    var _textarea$closest;
+    // Look backwards from cursor for an @ preceded by start-of-string or whitespace
+    var atIndex = -1;
+    for (var i = cursorPos - 1; i >= 0; i--) {
+      var ch = value[i];
+      if (ch === '@') {
+        if (i === 0 || /\s/.test(value[i - 1])) {
+          atIndex = i;
+        }
+        break;
+      }
+      if (/\s/.test(ch)) break;
+    }
+    if (atIndex === -1) {
+      setAutocomplete(null);
+      return;
+    }
+    var query = value.substring(atIndex + 1, cursorPos);
+    var textarea = textareaRef.current;
+    if (!textarea) return;
+    var coords = getCaretCoordinates(textarea, atIndex);
+    // Position dropdown below the @ character, relative to the modal
+    var modalRect = ((_textarea$closest = textarea.closest('.fixed')) === null || _textarea$closest === void 0 ? void 0 : _textarea$closest.getBoundingClientRect()) || {
+      top: 0,
+      left: 0
+    };
+    setAutocomplete({
+      atIndex: atIndex,
+      query: query,
+      position: {
+        top: coords.top - modalRect.top + 20,
+        left: coords.left - modalRect.left
+      }
+    });
+  }, []);
+  var handleChange = (0,react__WEBPACK_IMPORTED_MODULE_0__.useCallback)(function (e) {
+    var value = e.target.value;
+    setDescription(value);
+    detectAtMention(value, e.target.selectionStart);
+  }, [detectAtMention]);
+  var handleSelect = (0,react__WEBPACK_IMPORTED_MODULE_0__.useCallback)(function (filePath) {
+    if (!autocomplete) return;
+    var before = description.substring(0, autocomplete.atIndex);
+    var after = description.substring(autocomplete.atIndex + 1 + autocomplete.query.length);
+    var newValue = before + '@' + filePath + ' ' + after;
+    setDescription(newValue);
+    setAutocomplete(null);
+
+    // Restore cursor after the inserted path
+    requestAnimationFrame(function () {
+      var textarea = textareaRef.current;
+      if (textarea) {
+        var pos = before.length + 1 + filePath.length + 1;
+        textarea.selectionStart = pos;
+        textarea.selectionEnd = pos;
+        textarea.focus();
+      }
+    });
+  }, [autocomplete, description]);
   var handleKeyDown = function handleKeyDown(e) {
+    // Delegate to autocomplete when open
+    if (autocomplete && autocompleteRef.current) {
+      var handled = autocompleteRef.current.handleKeyDown(e);
+      if (handled) return;
+    }
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && canGenerate) {
       e.preventDefault();
       handleSubmit();
     }
   };
+  var handleTextareaClick = (0,react__WEBPACK_IMPORTED_MODULE_0__.useCallback)(function () {
+    var textarea = textareaRef.current;
+    if (textarea) {
+      detectAtMention(textarea.value, textarea.selectionStart);
+    }
+  }, [detectAtMention]);
+
+  // Build highlighted overlay content
+  var highlightedContent = function () {
+    var parts = [];
+    var regex = /@([\w./_-]+)/g;
+    var lastIndex = 0;
+    var match;
+    while ((match = regex.exec(description)) !== null) {
+      if (match.index > lastIndex) {
+        parts.push(/*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("span", {
+          key: "t-".concat(lastIndex)
+        }, description.substring(lastIndex, match.index)));
+      }
+      parts.push(/*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("span", {
+        key: "m-".concat(match.index),
+        className: "rounded px-0.5",
+        style: {
+          backgroundColor: 'rgba(88, 166, 255, 0.15)',
+          color: '#58a6ff'
+        }
+      }, match[0]));
+      lastIndex = match.index + match[0].length;
+    }
+    if (lastIndex < description.length) {
+      parts.push(/*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("span", {
+        key: "t-".concat(lastIndex)
+      }, description.substring(lastIndex)));
+    }
+    // Add trailing newline to match textarea behavior
+    parts.push(/*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("br", {
+      key: "trail"
+    }));
+    return parts;
+  }();
   var inputClass = 'w-full bg-surface-2 border border-surface-3 rounded px-3 py-1.5 text-sm text-white focus:outline-none focus:border-accent';
   var labelClass = 'block text-xs font-medium text-gray-400 mb-1';
   return /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("div", {
@@ -3642,17 +3917,44 @@ function GeneratePlanModal(_ref) {
     placeholder: "e.g. my-agent --stdin"
   })), /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("div", null, /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("label", {
     className: labelClass
-  }, "What do you want to build?"), /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("textarea", {
+  }, "What do you want to build?"), /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("div", {
+    className: "relative"
+  }, /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("div", {
+    ref: overlayRef,
+    className: "absolute inset-0 px-3 py-1.5 text-sm pointer-events-none overflow-hidden whitespace-pre-wrap break-words rounded border border-transparent",
+    style: {
+      fontFamily: 'inherit',
+      lineHeight: 'inherit',
+      color: 'transparent'
+    },
+    "aria-hidden": "true"
+  }, highlightedContent), /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("textarea", {
     ref: textareaRef,
-    className: inputClass + ' resize-none',
+    className: inputClass + ' resize-none bg-transparent relative z-10',
+    style: {
+      caretColor: 'white'
+    },
     rows: 6,
     value: description,
-    onChange: function onChange(e) {
-      return setDescription(e.target.value);
-    },
+    onChange: handleChange,
     onKeyDown: handleKeyDown,
-    placeholder: "Describe the feature, refactor, or goal. The agent will explore the codebase and create tasks on the board."
-  }))), /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("div", {
+    onClick: handleTextareaClick,
+    onScroll: handleScroll,
+    placeholder: "Describe the feature or goal. Use @ to reference files."
+  }))), autocomplete && files.length > 0 && /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement(_FileAutocomplete__WEBPACK_IMPORTED_MODULE_1__["default"], {
+    ref: autocompleteRef,
+    files: files,
+    query: autocomplete.query,
+    position: autocomplete.position,
+    onSelect: handleSelect,
+    onClose: function onClose() {
+      return setAutocomplete(null);
+    }
+  }), command && /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("div", null, /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("label", {
+    className: labelClass
+  }, "Command preview"), /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("pre", {
+    className: "w-full bg-surface-2 border border-surface-3 rounded px-3 py-2 text-xs text-gray-400 font-mono overflow-x-auto whitespace-pre-wrap break-all"
+  }, command, " ", description.trim() ? "\"".concat(description.trim().length > 80 ? description.trim().slice(0, 80) + '…' : description.trim(), "\"") : '"…"'))), /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("div", {
     className: "flex justify-end gap-2 px-4 py-3 border-t border-surface-3"
   }, /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("button", {
     onClick: onClose,
@@ -5151,7 +5453,7 @@ function KanbanBoard(_ref) {
             return createTerminal(project.id, project.path, "Plan: ".concat(agentLabel), null);
           case 3:
             termId = _context6.v;
-            cmd = "cat \"".concat(promptFile, "\" | ").concat(command, "\n"); // Wait for the shell prompt before sending the command
+            cmd = "".concat(command, " \"$(cat '").concat(promptFile, "')\"\n"); // Wait for the shell prompt before sending the command
             cleanup = window.api.onPtyData(termId, function () {
               cleanup();
               window.api.writePty(termId, cmd);
@@ -5201,6 +5503,7 @@ function KanbanBoard(_ref) {
         return setCreatingTask(false);
       }
     }), showPlanModal && /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement(_GeneratePlanModal__WEBPACK_IMPORTED_MODULE_5__["default"], {
+      projectPath: project.path,
       onGenerate: handleGeneratePlan,
       onClose: function onClose() {
         return setShowPlanModal(false);
@@ -5257,6 +5560,7 @@ function KanbanBoard(_ref) {
       return setCreatingTask(false);
     }
   }), showPlanModal && /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement(_GeneratePlanModal__WEBPACK_IMPORTED_MODULE_5__["default"], {
+    projectPath: project.path,
     onGenerate: handleGeneratePlan,
     onClose: function onClose() {
       return setShowPlanModal(false);
@@ -7407,7 +7711,8 @@ function Sidebar(_ref) {
     activeProjectId = _ref.activeProjectId,
     onSelectProject = _ref.onSelectProject,
     onAddProject = _ref.onAddProject,
-    onRemoveProject = _ref.onRemoveProject;
+    onRemoveProject = _ref.onRemoveProject,
+    onSetActiveTab = _ref.onSetActiveTab;
   var _useState = (0,react__WEBPACK_IMPORTED_MODULE_0__.useState)(null),
     _useState2 = _slicedToArray(_useState, 2),
     contextMenu = _useState2[0],
@@ -7457,6 +7762,7 @@ function Sidebar(_ref) {
   var handleTerminalClick = function handleTerminalClick(e, projectId, terminalId) {
     e.stopPropagation();
     onSelectProject(projectId);
+    onSetActiveTab("terminal");
     focusTerminal(projectId, terminalId);
   };
   var startRename = function startRename(projectId, terminalId, currentName) {
@@ -10019,6 +10325,36 @@ function useTerminal(containerRef, ptyId, isActive) {
     clearSearch: clearSearch,
     getBufferContent: getBufferContent
   };
+}
+
+/***/ },
+
+/***/ "./src/renderer/utils/fuzzyMatch.js"
+/*!******************************************!*\
+  !*** ./src/renderer/utils/fuzzyMatch.js ***!
+  \******************************************/
+(__unused_webpack_module, __webpack_exports__, __webpack_require__) {
+
+"use strict";
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   "default": () => (/* binding */ fuzzyMatch)
+/* harmony export */ });
+function fuzzyMatch(query, text) {
+  var lower = text.toLowerCase();
+  var q = query.toLowerCase();
+  var qi = 0;
+  var score = 0;
+  var lastMatchIdx = -1;
+  for (var i = 0; i < lower.length && qi < q.length; i++) {
+    if (lower[i] === q[qi]) {
+      score += lastMatchIdx === i - 1 ? 10 : 1;
+      if (i === 0 || text[i - 1] === ' ' || text[i - 1] === '/') score += 5;
+      lastMatchIdx = i;
+      qi++;
+    }
+  }
+  return qi === q.length ? score : 0;
 }
 
 /***/ },

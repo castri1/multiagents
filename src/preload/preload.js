@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('api', {
 
   // File system
   readDir: (dirPath) => ipcRenderer.invoke('fs:readdir', dirPath),
+  readDirRecursive: (projectPath) => ipcRenderer.invoke('fs:readdir-recursive', projectPath),
   readFile: (filePath) => ipcRenderer.invoke('fs:readfile', filePath),
 
   // Git (read)

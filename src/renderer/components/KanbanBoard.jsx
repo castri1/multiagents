@@ -82,7 +82,7 @@ export default function KanbanBoard({ project, onSwitchToTerminal }) {
       const { promptFile } = await window.api.writePlanPrompt(project.path, description);
       const agentLabel = agentId === 'custom' ? 'Agent' : agentId.charAt(0).toUpperCase() + agentId.slice(1);
       const termId = await createTerminal(project.id, project.path, `Plan: ${agentLabel}`, null);
-      const cmd = `cat "${promptFile}" | ${command}\n`;
+      const cmd = `${command} "$(cat '${promptFile}')"\n`;
       // Wait for the shell prompt before sending the command
       const cleanup = window.api.onPtyData(termId, () => {
         cleanup();
@@ -129,6 +129,7 @@ export default function KanbanBoard({ project, onSwitchToTerminal }) {
         )}
         {showPlanModal && (
           <GeneratePlanModal
+            projectPath={project.path}
             onGenerate={handleGeneratePlan}
             onClose={() => setShowPlanModal(false)}
           />
@@ -206,6 +207,7 @@ export default function KanbanBoard({ project, onSwitchToTerminal }) {
       {/* Generate Plan modal */}
       {showPlanModal && (
         <GeneratePlanModal
+          projectPath={project.path}
           onGenerate={handleGeneratePlan}
           onClose={() => setShowPlanModal(false)}
         />

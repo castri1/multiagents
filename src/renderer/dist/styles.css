@@ -1087,6 +1087,9 @@ video {
 .z-\[100\]{
   z-index: 100;
 }
+.z-\[60\]{
+  z-index: 60;
+}
 .m-2{
   margin: 0.5rem;
 }
@@ -1222,6 +1225,9 @@ video {
 }
 .max-h-64{
   max-height: 16rem;
+}
+.max-h-\[200px\]{
+  max-height: 200px;
 }
 .max-h-\[60vh\]{
   max-height: 60vh;
@@ -1521,6 +1527,9 @@ video {
 .text-wrap{
   text-wrap: wrap;
 }
+.break-words{
+  overflow-wrap: break-word;
+}
 .break-all{
   word-break: break-all;
 }
@@ -1734,6 +1743,10 @@ video {
 }
 .p-8{
   padding: 2rem;
+}
+.px-0\.5{
+  padding-left: 0.125rem;
+  padding-right: 0.125rem;
 }
 .px-1{
   padding-left: 0.25rem;
