@@ -50,6 +50,32 @@ export default function App() {
     return () => cleanup?.();
   }, [projects, terminalState]);
 
+  // Handle Telegram bot requests to create agent terminals
+  useEffect(() => {
+    const cleanup = window.api.onTelegramCreateAgentTerminal?.(async ({ projectId, projectPath, label, command }) => {
+      try {
+        const termId = await terminalState.createTerminal(projectId, projectPath, label, null);
+        const cmd = `${command}\n`;
+        // Wait for the shell prompt before sending the command
+        const dataCleanup = window.api.onPtyData(termId, () => {
+          dataCleanup();
+          window.api.writePty(termId, cmd);
+        });
+        // Listen for exit to notify the bot
+        const exitCleanup = window.api.onPtyExit(termId, (exitCode) => {
+          exitCleanup();
+          window.api.telegramAgentExited?.(label, exitCode);
+        });
+        // Switch to the project's terminal view
+        setActiveProjectId(projectId);
+        setActiveTab('terminal');
+      } catch (err) {
+        console.error('Failed to create Telegram agent terminal:', err);
+      }
+    });
+    return () => cleanup?.();
+  }, [terminalState]);
+
   const loadProjects = useCallback(async () => {
     const list = await window.api.listProjects();
     setProjects(list);

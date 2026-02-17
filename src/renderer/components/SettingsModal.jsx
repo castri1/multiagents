@@ -3,6 +3,7 @@ import EnvVarsEditor from './EnvVarsEditor';
 import ShellProfiles from './ShellProfiles';
 import KeyboardShortcuts from './KeyboardShortcuts';
 import WorkspaceTemplates from './WorkspaceTemplates';
+import TelegramSettings from './TelegramSettings';
 
 const SETTINGS_SECTIONS = [
   { id: 'env', label: 'Environment', icon: '⚙', component: EnvVarsEditor },
@@ -12,6 +13,7 @@ const SETTINGS_SECTIONS = [
   { id: 'ignore', label: 'Ignore Patterns', icon: '~', component: IgnorePatterns },
   { id: 'ui', label: 'UI Preferences', icon: '🎨', component: UISettings },
   { id: 'plugins', label: 'Plugins', icon: '🧩', component: PluginsSettings },
+  { id: 'telegram', label: 'Telegram', icon: '\u2708', component: TelegramSettings },
   { id: 'backup', label: 'Backup & Sync', icon: '☁', component: BackupSyncSettings },
   { id: 'workspace', label: 'Workspace', icon: '📦', component: WorkspaceSettings },
 ];

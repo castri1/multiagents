@@ -245,12 +245,12 @@ const TerminalTab = forwardRef(function TerminalTab({ ptyId, isActive, searchVis
     <div
       className="relative w-full h-full"
       style={{
-        backgroundColor: '#0d1117',
+        backgroundColor: 'var(--surface-0, #0d1117)',
         visibility: isActive ? 'visible' : 'hidden',
         position: isActive ? 'relative' : 'absolute',
-        width: isActive ? '100%' : 0,
-        height: isActive ? '100%' : 0,
-        overflow: isActive ? 'visible' : 'hidden',
+        width: '100%',
+        height: '100%',
+        pointerEvents: isActive ? 'auto' : 'none',
       }}
       onKeyDownCapture={handleContainerKeyDown}
     >

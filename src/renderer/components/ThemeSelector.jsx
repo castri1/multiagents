@@ -8,6 +8,7 @@ const BUILTIN_THEMES = [
   { id: 'nord', label: 'Nord', colors: ['#242933', '#2e3440', '#88c0d0'] },
   { id: 'solarized-dark', label: 'Solarized Dark', colors: ['#001e26', '#002b36', '#268bd2'] },
   { id: 'catppuccin-mocha', label: 'Catppuccin Mocha', colors: ['#1e1e2e', '#181825', '#b4befe'] },
+  { id: 'tokyo-night', label: 'Tokyo Night', colors: ['#1a1b26', '#1f2335', '#7aa2f7'] },
 ];
 
 const DEFAULT_CUSTOM_COLORS = {

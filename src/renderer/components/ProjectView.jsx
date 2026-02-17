@@ -554,7 +554,7 @@ export default function ProjectView({ project, activeTab: activeTabProp, onSetAc
 
       {/* Content */}
       <div
-        className="flex-1 min-h-0 overflow-auto"
+        className={`flex-1 min-h-0 ${activeTab === 'terminal' ? 'overflow-hidden' : 'overflow-auto'}`}
         role="tabpanel"
         id={`tabpanel-${activeTab}`}
         aria-labelledby={`tab-${activeTab}`}

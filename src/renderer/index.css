@@ -120,6 +120,25 @@
   --scrollbar-thumb-hover: #585b70;
 }
 
+[data-theme="tokyo-night"] {
+  --surface-0: #1a1b26;
+  --surface-1: #1f2335;
+  --surface-2: #292e42;
+  --surface-3: #3b4261;
+  --accent: #7aa2f7;
+  --accent-hover: #89b4fa;
+  --danger: #f7768e;
+  --success: #9ece6a;
+  --warning: #e0af68;
+  --text-primary: #c0caf5;
+  --text-secondary: #a9b1d6;
+  --text-muted: #737aa2;
+  --text-dim: #565f89;
+  --scrollbar-track: #1f2335;
+  --scrollbar-thumb: #3b4261;
+  --scrollbar-thumb-hover: #565f89;
+}
+
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;

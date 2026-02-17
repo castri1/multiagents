@@ -2,7 +2,8 @@ const { ipcMain, dialog, BrowserWindow, clipboard } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { getProjects, addProject, removeProject, saveAllTerminalStates, loadAllTerminalStates, clearTerminalStates, isValidPath, getCommandHistory, addCommandHistory, getProjectCommandHistory, addProjectCommandHistory, getProjectEnvVars, setProjectEnvVars, getShellProfiles, setShellProfiles, getDefaultProfile, setDefaultProfile, getKeyboardShortcuts, setKeyboardShortcuts, getTheme, setTheme, getAiConfig, setAiConfig, clearAiConfig, getAiHistory, setAiHistory, clearAiHistory, getBookmarkedCommands, setBookmarkedCommands, addBookmarkedCommand, removeBookmarkedCommand, getCompactMode, setCompactMode, getScrollbackSize, setScrollbackSize, getClipboardHistory, addClipboardEntry, clearClipboardHistory, removeClipboardEntry, getWorkspaceTemplates, saveWorkspaceTemplate, deleteWorkspaceTemplate, applyWorkspaceTemplate, getCommandSuggestions, getIgnorePatterns, setIgnorePatterns, getGlobalIgnorePatterns, setGlobalIgnorePatterns, getDefaultIgnorePatterns, getSshConnections, saveSshConnection, updateSshConnection, deleteSshConnection, getCustomSnippets, addCustomSnippet, updateCustomSnippet, deleteCustomSnippet, addActivityEvent, getActivityTimeline, clearActivityTimeline, getSavedDatabaseConnections, saveDatabaseConnection, updateDatabaseConnection, deleteDatabaseConnection, getApiSavedRequests, saveApiRequest, deleteApiRequest, getApiRequestHistory, addApiRequestHistory, getCustomColorSchemes, saveCustomColorScheme, deleteCustomColorScheme, importColorScheme, exportColorScheme, getEnabledPlugins, setEnabledPlugins, exportAllSettings, importAllSettings, getLastBackupTimestamp, setLastBackupTimestamp, exportWorkspace, importWorkspace, getWorkspaceInfo } = require('./project-store');
+const { getProjects, addProject, removeProject, saveAllTerminalStates, loadAllTerminalStates, clearTerminalStates, isValidPath, getCommandHistory, addCommandHistory, getProjectCommandHistory, addProjectCommandHistory, getProjectEnvVars, setProjectEnvVars, getShellProfiles, setShellProfiles, getDefaultProfile, setDefaultProfile, getKeyboardShortcuts, setKeyboardShortcuts, getTheme, setTheme, getAiConfig, setAiConfig, clearAiConfig, getAiHistory, setAiHistory, clearAiHistory, getBookmarkedCommands, setBookmarkedCommands, addBookmarkedCommand, removeBookmarkedCommand, getCompactMode, setCompactMode, getScrollbackSize, setScrollbackSize, getClipboardHistory, addClipboardEntry, clearClipboardHistory, removeClipboardEntry, getWorkspaceTemplates, saveWorkspaceTemplate, deleteWorkspaceTemplate, applyWorkspaceTemplate, getCommandSuggestions, getIgnorePatterns, setIgnorePatterns, getGlobalIgnorePatterns, setGlobalIgnorePatterns, getDefaultIgnorePatterns, getSshConnections, saveSshConnection, updateSshConnection, deleteSshConnection, getCustomSnippets, addCustomSnippet, updateCustomSnippet, deleteCustomSnippet, addActivityEvent, getActivityTimeline, clearActivityTimeline, getSavedDatabaseConnections, saveDatabaseConnection, updateDatabaseConnection, deleteDatabaseConnection, getApiSavedRequests, saveApiRequest, deleteApiRequest, getApiRequestHistory, addApiRequestHistory, getCustomColorSchemes, saveCustomColorScheme, deleteCustomColorScheme, importColorScheme, exportColorScheme, getEnabledPlugins, setEnabledPlugins, exportAllSettings, importAllSettings, getLastBackupTimestamp, setLastBackupTimestamp, exportWorkspace, importWorkspace, getWorkspaceInfo, getTelegramConfig, setTelegramConfig, getTelegramPrompts, setTelegramPrompts, getDefaultTelegramPrompts } = require('./project-store');
+const telegramBot = require('./telegram-bot');
 const pluginManager = require('./plugin-manager');
 const http = require('http');
 const https = require('https');
@@ -1848,6 +1849,54 @@ IMPORTANT: Return ONLY the JSON array, no markdown fences, no explanation text. 
   });
 
   ipcMain.handle('workspace:info', () => getWorkspaceInfo());
+
+  // Telegram Bot integration
+  ipcMain.handle('telegram:get-config', () => getTelegramConfig());
+  ipcMain.handle('telegram:set-config', (_, cfg) => {
+    setTelegramConfig(cfg);
+    return { success: true };
+  });
+  ipcMain.handle('telegram:get-prompts', () => getTelegramPrompts());
+  ipcMain.handle('telegram:set-prompts', (_, prompts) => {
+    setTelegramPrompts(prompts);
+    return { success: true };
+  });
+  ipcMain.handle('telegram:get-default-prompts', () => getDefaultTelegramPrompts());
+  ipcMain.handle('telegram:start', async () => {
+    try {
+      const config = getTelegramConfig();
+      if (!config.botToken) {
+        return { success: false, error: 'No bot token configured' };
+      }
+      await telegramBot.startBot(config.botToken);
+      setTelegramConfig({ enabled: true });
+      return { success: true };
+    } catch (e) {
+      return { success: false, error: e.message };
+    }
+  });
+  ipcMain.handle('telegram:stop', async () => {
+    try {
+      await telegramBot.stopBot();
+      setTelegramConfig({ enabled: false });
+      return { success: true };
+    } catch (e) {
+      return { success: false, error: e.message };
+    }
+  });
+  ipcMain.handle('telegram:status', () => {
+    return {
+      running: telegramBot.isRunning(),
+      ...telegramBot.getStatus(),
+    };
+  });
+  ipcMain.handle('telegram:test', async (_, token) => {
+    return await telegramBot.testToken(token);
+  });
+  ipcMain.handle('telegram:agent-exited', (_, data) => {
+    telegramBot.handleAgentExited(data);
+    return { success: true };
+  });
 
   // Clipboard polling — check every 2 seconds for new clipboard content
   let lastClipboardText = clipboard.readText() || '';

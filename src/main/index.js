@@ -4,6 +4,8 @@ const { registerIpcHandlers } = require('./ipc-handlers');
 const { killAllPtys } = require('./pty-manager');
 const { startTaskServer, stopTaskServer } = require('./task-server');
 const { closeAllDbs } = require('./task-store');
+const telegramBot = require('./telegram-bot');
+const { getTelegramConfig } = require('./project-store');
 
 let mainWindow = null;
 
@@ -39,6 +41,14 @@ app.whenReady().then(() => {
   registerIpcHandlers();
   startTaskServer();
 
+  // Auto-start Telegram bot if enabled
+  const telegramConfig = getTelegramConfig();
+  if (telegramConfig.enabled && telegramConfig.botToken) {
+    telegramBot.startBot(telegramConfig.botToken).catch((err) => {
+      console.error('Failed to auto-start Telegram bot:', err.message);
+    });
+  }
+
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       createWindow();
@@ -59,6 +69,7 @@ app.on('before-quit', (e) => {
     mainWindow.webContents.send('app:before-quit');
   }
   killAllPtys();
+  telegramBot.stopBot().catch(() => {});
   stopTaskServer();
   closeAllDbs();
 });

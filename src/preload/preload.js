@@ -400,4 +400,22 @@ contextBridge.exposeInMainWorld('api', {
   workspaceImport: () => ipcRenderer.invoke('workspace:import'),
   workspaceImportApply: (data, mode) => ipcRenderer.invoke('workspace:import-apply', { data, mode }),
   workspaceInfo: () => ipcRenderer.invoke('workspace:info'),
+
+  // Telegram Bot
+  getTelegramConfig: () => ipcRenderer.invoke('telegram:get-config'),
+  setTelegramConfig: (cfg) => ipcRenderer.invoke('telegram:set-config', cfg),
+  getTelegramPrompts: () => ipcRenderer.invoke('telegram:get-prompts'),
+  setTelegramPrompts: (prompts) => ipcRenderer.invoke('telegram:set-prompts', prompts),
+  getDefaultTelegramPrompts: () => ipcRenderer.invoke('telegram:get-default-prompts'),
+  startTelegram: () => ipcRenderer.invoke('telegram:start'),
+  stopTelegram: () => ipcRenderer.invoke('telegram:stop'),
+  getTelegramStatus: () => ipcRenderer.invoke('telegram:status'),
+  testTelegramToken: (token) => ipcRenderer.invoke('telegram:test', token),
+  onTelegramCreateAgentTerminal: (callback) => {
+    const listener = (_, data) => callback(data);
+    ipcRenderer.on('telegram:create-agent-terminal', listener);
+    return () => ipcRenderer.removeListener('telegram:create-agent-terminal', listener);
+  },
+  telegramAgentExited: (label, exitCode) =>
+    ipcRenderer.invoke('telegram:agent-exited', { label, exitCode }),
 });

@@ -3,6 +3,7 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { SearchAddon } from '@xterm/addon-search';
+import { WebglAddon } from '@xterm/addon-webgl';
 
 const TERMINAL_THEMES = {
   'github-dark': {
@@ -143,6 +144,29 @@ const TERMINAL_THEMES = {
     brightCyan: '#94e2d5',
     brightWhite: '#a6adc8',
   },
+  'tokyo-night': {
+    background: '#1a1b26',
+    foreground: '#c0caf5',
+    cursor: '#c0caf5',
+    cursorAccent: '#1a1b26',
+    selectionBackground: '#33467c',
+    black: '#15161e',
+    red: '#f7768e',
+    green: '#9ece6a',
+    yellow: '#e0af68',
+    blue: '#7aa2f7',
+    magenta: '#bb9af7',
+    cyan: '#7dcfff',
+    white: '#a9b1d6',
+    brightBlack: '#414868',
+    brightRed: '#f7768e',
+    brightGreen: '#9ece6a',
+    brightYellow: '#e0af68',
+    brightBlue: '#7aa2f7',
+    brightMagenta: '#bb9af7',
+    brightCyan: '#7dcfff',
+    brightWhite: '#c0caf5',
+  },
 };
 
 // Custom color schemes registry — populated by ThemeSelector (Task 74)
@@ -216,6 +240,21 @@ export default function useTerminal(containerRef, ptyId, isActive, { onInputChan
     term.loadAddon(webLinksAddon);
     term.loadAddon(searchAddon);
     term.open(containerRef.current);
+
+    // Load WebGL renderer for GPU-accelerated rendering (graceful fallback)
+    let webglAddon = null;
+    try {
+      webglAddon = new WebglAddon();
+      term.loadAddon(webglAddon);
+      // If the WebGL context is lost, fall back to canvas renderer
+      webglAddon.onContextLoss(() => {
+        webglAddon?.dispose();
+        webglAddon = null;
+      });
+    } catch (e) {
+      // WebGL not available — canvas renderer will be used
+      webglAddon = null;
+    }
 
     // Watch for theme changes and update terminal colors
     const themeObserver = new MutationObserver((mutations) => {
@@ -311,6 +350,9 @@ export default function useTerminal(containerRef, ptyId, isActive, { onInputChan
       themeObserver.disconnect();
       removeDataListener();
       removeExitListener();
+      if (webglAddon) {
+        try { webglAddon.dispose(); } catch (e) {}
+      }
       term.dispose();
     };
 
@@ -338,18 +380,26 @@ export default function useTerminal(containerRef, ptyId, isActive, { onInputChan
       }
     };
 
-    // When becoming active: fit, refresh canvas, and focus with a small delay
-    // to ensure the container has its final dimensions after CSS visibility change
+    // When becoming active: double-RAF to ensure CSS visibility change has settled,
+    // then fit + refresh canvas + focus. A delayed safety fit catches edge cases.
+    let safetyTimer;
     const rafId = requestAnimationFrame(() => {
-      fit();
-      // Force xterm to repaint its canvas from the buffer — fixes blank screen
-      // after CSS visibility changes
-      try {
-        term.refresh(0, term.rows - 1);
-      } catch (e) {
-        // terminal may not be ready
-      }
-      term.focus();
+      requestAnimationFrame(() => {
+        fit();
+        try {
+          term.refresh(0, term.rows - 1);
+        } catch (e) {
+          // terminal may not be ready
+        }
+        term.focus();
+        // Safety net: second fit after 150ms to catch late layout settling
+        safetyTimer = setTimeout(() => {
+          fit();
+          try {
+            term.refresh(0, term.rows - 1);
+          } catch (e) {}
+        }, 150);
+      });
     });
 
     const observer = new ResizeObserver(fit);
@@ -359,6 +409,7 @@ export default function useTerminal(containerRef, ptyId, isActive, { onInputChan
 
     return () => {
       cancelAnimationFrame(rafId);
+      clearTimeout(safetyTimer);
       observer.disconnect();
     };
   }, [isActive]);

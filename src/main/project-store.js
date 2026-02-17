@@ -981,6 +981,94 @@ function setLastBackupTimestamp() {
   store.set('lastSettingsExport', Date.now());
 }
 
+// Telegram bot configuration
+function getTelegramConfig() {
+  return store.get('telegramConfig', {
+    botToken: '',
+    enabled: false,
+    chatProjectMappings: {},
+  });
+}
+
+function setTelegramConfig(cfg) {
+  const current = getTelegramConfig();
+  store.set('telegramConfig', { ...current, ...cfg });
+}
+
+// Telegram prompt templates
+const DEFAULT_TELEGRAM_PROMPTS = {
+  planPrompt: `# Goal
+
+{{message}}
+
+# Instructions
+
+You are a planning agent. Your job is to:
+
+1. Explore the project codebase at \`{{projectPath}}\` to understand its structure
+2. Design a plan to accomplish the goal described above
+3. Break the plan into individual tasks and create them via the HTTP task API
+
+## Creating Tasks
+
+Create tasks by making HTTP POST requests:
+
+\`\`\`bash
+curl -s -X POST "http://localhost:{{taskPort}}/tasks?project={{projectPath}}" \\
+  -H 'Content-Type: application/json' \\
+  -d '{
+    "title": "Task title",
+    "description": "Detailed description of what to do",
+    "priority": "High|Medium|Low",
+    "requirements": ["requirement 1", "requirement 2"],
+    "files": ["src/file1.js", "src/file2.js"],
+    "dependencies": ["1.1", "1.2"]
+  }'
+\`\`\`
+
+## Guidelines
+
+- Create tasks in dependency order (earlier tasks first)
+- Use the \`dependencies\` field to reference prerequisite task IDs
+- Be specific in task descriptions — another agent will implement them
+- Include relevant file paths in the \`files\` field
+- Set appropriate priority levels (High for critical path, Medium for standard, Low for nice-to-have)
+- Keep tasks focused — each should be completable independently once dependencies are met`,
+
+  taskPrompt: `# Task: {{taskId}} — {{taskTitle}}
+
+## Details
+- **Priority:** {{taskPriority}}
+- **Dependencies:** {{taskDependencies}}
+
+## Description
+{{taskDescription}}
+
+## Requirements
+{{taskRequirements}}
+
+## Files to modify
+{{taskFiles}}
+
+# Instructions
+
+Follow the guidelines defined in the project's CLAUDE.md file. Start working on this task now.`,
+
+  agentCommand: 'claude -p',
+};
+
+function getTelegramPrompts() {
+  return store.get('telegramPrompts', { ...DEFAULT_TELEGRAM_PROMPTS });
+}
+
+function setTelegramPrompts(prompts) {
+  store.set('telegramPrompts', prompts);
+}
+
+function getDefaultTelegramPrompts() {
+  return { ...DEFAULT_TELEGRAM_PROMPTS };
+}
+
 // Workspace export/import (Task 78)
 function exportWorkspace() {
   const data = {
@@ -1191,4 +1279,10 @@ module.exports = {
   exportWorkspace,
   importWorkspace,
   getWorkspaceInfo,
+  // Telegram bot
+  getTelegramConfig,
+  setTelegramConfig,
+  getTelegramPrompts,
+  setTelegramPrompts,
+  getDefaultTelegramPrompts,
 };

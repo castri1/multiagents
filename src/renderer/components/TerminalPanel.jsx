@@ -56,13 +56,18 @@ export default function TerminalPanel({ project }) {
     }
   }, [grid.layout]);
 
-  // Debounced fit for all visible terminals
+  // Debounced fit for all visible terminals — ResizeObserver on each terminal
+  // container handles re-fitting automatically when flex/calc dimensions change,
+  // but we dispatch a resize event as a fallback for edge cases.
   const debouncedFitAll = useCallback(() => {
     if (fitDebounceRef.current) clearTimeout(fitDebounceRef.current);
     fitDebounceRef.current = setTimeout(() => {
-      // Trigger a window resize event so ResizeObservers in useTerminal pick it up
-      window.dispatchEvent(new Event('resize'));
-    }, 50);
+      // Force a reflow so ResizeObservers pick up the new dimensions immediately
+      if (gridContainerRef.current) {
+        // Reading offsetHeight forces a synchronous layout/reflow
+        void gridContainerRef.current.offsetHeight;
+      }
+    }, 30);
   }, []);
 
   // --- Synchronized scrolling (Task 73) ---
@@ -401,7 +406,7 @@ export default function TerminalPanel({ project }) {
         aria-label={termName}
         style={{
           ...style,
-          backgroundColor: '#0d1117',
+          backgroundColor: 'var(--surface-0, #0d1117)',
           outline: isDropTarget
             ? '2px solid #58a6ff'
             : isFocused && grid.layout !== 'single'
@@ -718,11 +723,11 @@ export default function TerminalPanel({ project }) {
         className="flex-1 min-h-0 relative"
         style={{
           display: showMergedView ? 'none' : 'flex',
-          backgroundColor: '#0d1117',
+          backgroundColor: 'var(--surface-0, #0d1117)',
         }}
       >
         {grid.panes.length === 0 ? (
-          <div className="flex items-center justify-center h-full w-full text-gray-500 text-sm" style={{ backgroundColor: '#0d1117' }}>
+          <div className="flex items-center justify-center h-full w-full text-gray-500 text-sm" style={{ backgroundColor: 'var(--surface-0, #0d1117)' }}>
             No terminals open. Press + or Cmd+T to create one.
           </div>
         ) : (
