@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { useTerminalState } from '../contexts/TerminalStateContext';
 import ThemeSelector from './ThemeSelector';
 import AISettingsModal from './AISettingsModal';
@@ -8,7 +8,35 @@ export default function Sidebar({ projects, activeProjectId, onSelectProject, on
   const [editingTerminal, setEditingTerminal] = useState(null);
   const [editName, setEditName] = useState('');
   const [showAISettings, setShowAISettings] = useState(false);
+  const [sidebarWidth, setSidebarWidth] = useState(240);
+  const [isResizing, setIsResizing] = useState(false);
   const { getProjectState, focusTerminal, renameTerminal, closeTerminal, revision } = useTerminalState();
+
+  // Resize handlers for sidebar (Task 55)
+  const handleResizeStart = useCallback(() => {
+    setIsResizing(true);
+  }, []);
+
+  const handleResizeMove = useCallback((e) => {
+    if (!isResizing) return;
+    const newWidth = Math.max(180, Math.min(400, e.clientX));
+    setSidebarWidth(newWidth);
+  }, [isResizing]);
+
+  const handleResizeEnd = useCallback(() => {
+    setIsResizing(false);
+  }, []);
+
+  useEffect(() => {
+    if (isResizing) {
+      document.addEventListener('mousemove', handleResizeMove);
+      document.addEventListener('mouseup', handleResizeEnd);
+      return () => {
+        document.removeEventListener('mousemove', handleResizeMove);
+        document.removeEventListener('mouseup', handleResizeEnd);
+      };
+    }
+  }, [isResizing, handleResizeMove, handleResizeEnd]);
 
   const handleProjectContextMenu = (e, projectId) => {
     e.preventDefault();
@@ -50,10 +78,14 @@ export default function Sidebar({ projects, activeProjectId, onSelectProject, on
   };
 
   return (
-    <aside
-      className="w-60 bg-surface-1 border-r border-surface-3 flex flex-col pt-10 no-drag"
-      onClick={handleClickOutside}
-    >
+    <>
+      <aside
+        className="bg-surface-1 border-r border-surface-3 flex flex-col pt-10 no-drag relative"
+        style={{ width: sidebarWidth }}
+        onClick={handleClickOutside}
+        role="navigation"
+        aria-label="Project navigation"
+      >
       <div className="px-4 pb-3 flex items-center justify-between">
         <h1 className="text-sm font-semibold text-gray-400 uppercase tracking-wider">
           Projects
@@ -62,6 +94,7 @@ export default function Sidebar({ projects, activeProjectId, onSelectProject, on
           onClick={onAddProject}
           className="w-6 h-6 flex items-center justify-center rounded hover:bg-surface-3 text-gray-400 hover:text-white transition"
           title="Add project"
+          aria-label="Add project"
         >
           +
         </button>
@@ -83,6 +116,16 @@ export default function Sidebar({ projects, activeProjectId, onSelectProject, on
                     ? 'bg-surface-2 border-accent text-white'
                     : 'border-transparent text-gray-400 hover:bg-surface-2 hover:text-gray-200'
                 }`}
+                role="button"
+                tabIndex={0}
+                aria-current={isActive ? 'true' : undefined}
+                aria-label={`Project: ${project.name}`}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectProject(project.id);
+                  }
+                }}
               >
                 <span className="text-lg">&#128193;</span>
                 <div className="min-w-0 flex-1">
@@ -158,6 +201,7 @@ export default function Sidebar({ projects, activeProjectId, onSelectProject, on
           onClick={() => setShowAISettings(true)}
           className="w-7 h-7 flex items-center justify-center rounded hover:bg-surface-3 text-gray-400 hover:text-white transition"
           title="AI Settings"
+          aria-label="AI Settings"
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="3" />
@@ -173,6 +217,8 @@ export default function Sidebar({ projects, activeProjectId, onSelectProject, on
         <div
           className="fixed z-50 bg-surface-2 border border-surface-3 rounded shadow-lg py-1"
           style={{ left: contextMenu.x, top: contextMenu.y }}
+          role="menu"
+          aria-label="Project actions"
         >
           <button
             onClick={() => {
@@ -190,6 +236,8 @@ export default function Sidebar({ projects, activeProjectId, onSelectProject, on
         <div
           className="fixed z-50 bg-surface-2 border border-surface-3 rounded shadow-lg py-1"
           style={{ left: contextMenu.x, top: contextMenu.y }}
+          role="menu"
+          aria-label="Terminal actions"
         >
           <button
             onClick={() => startRename(contextMenu.projectId, contextMenu.terminalId, contextMenu.termName)}
@@ -208,6 +256,27 @@ export default function Sidebar({ projects, activeProjectId, onSelectProject, on
           </button>
         </div>
       )}
-    </aside>
+
+      {/* Resize handle (Task 55) */}
+      <div
+        className="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-accent transition-colors z-10"
+        onMouseDown={handleResizeStart}
+        style={{ backgroundColor: isResizing ? '#58a6ff' : 'transparent' }}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize sidebar"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            setSidebarWidth((w) => Math.max(180, w - 10));
+          } else if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            setSidebarWidth((w) => Math.min(400, w + 10));
+          }
+        }}
+      />
+      </aside>
+    </>
   );
 }

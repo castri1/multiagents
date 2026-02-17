@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import BookmarksManager from './BookmarksManager';
 
 const TOOLS = [
   { name: 'Claude Code', command: 'claude', color: 'bg-orange-600' },
@@ -6,7 +7,7 @@ const TOOLS = [
   { name: 'VS Code', command: 'code .', color: 'bg-indigo-600', noTab: true },
 ];
 
-export default function QuickLaunch({ onLaunch }) {
+export default function QuickLaunch({ onLaunch, project }) {
   const [showCustom, setShowCustom] = useState(false);
   const [customCmd, setCustomCmd] = useState('');
 
@@ -67,6 +68,10 @@ export default function QuickLaunch({ onLaunch }) {
           Custom...
         </button>
       )}
+
+      <div className="w-px h-4 bg-surface-3 mx-1" />
+
+      <BookmarksManager project={project} onRunCommand={(cmd) => onLaunch(cmd, cmd.split(' ')[0])} />
     </div>
   );
 }

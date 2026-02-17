@@ -1,6 +1,7 @@
 const simpleGit = require('simple-git');
 const fs = require('fs');
 const path = require('path');
+const { execSync } = require('child_process');
 
 async function getGitStatus(projectPath) {
   try {
@@ -281,6 +282,55 @@ async function gitStashPop(projectPath) {
   }
 }
 
+async function gitStashList(projectPath) {
+  try {
+    const git = simpleGit(projectPath);
+    const stashList = await git.stashList();
+    return {
+      success: true,
+      stashes: stashList.all.map((stash, index) => ({
+        index: index,
+        message: stash.message,
+        hash: stash.hash.slice(0, 8),
+        date: stash.date,
+        author: stash.author_name,
+      })),
+    };
+  } catch (e) {
+    return { success: false, stashes: [], error: e.message };
+  }
+}
+
+async function gitStashApply(projectPath, stashIndex = 0) {
+  try {
+    const git = simpleGit(projectPath);
+    await git.stash(['apply', `stash@{${stashIndex}}`]);
+    return { success: true };
+  } catch (e) {
+    return { success: false, error: e.message };
+  }
+}
+
+async function gitStashDrop(projectPath, stashIndex = 0) {
+  try {
+    const git = simpleGit(projectPath);
+    await git.stash(['drop', `stash@{${stashIndex}}`]);
+    return { success: true };
+  } catch (e) {
+    return { success: false, error: e.message };
+  }
+}
+
+async function gitStashPushWithMessage(projectPath, message) {
+  try {
+    const git = simpleGit(projectPath);
+    await git.stash(['push', '-m', message]);
+    return { success: true };
+  } catch (e) {
+    return { success: false, error: e.message };
+  }
+}
+
 async function gitApplyPatch(projectPath, patch, reverse = false) {
   try {
     const git = simpleGit(projectPath);
@@ -454,6 +504,126 @@ async function gitStagePatch(projectPath, filePath, selectedLines) {
   }
 }
 
+// Check if gh CLI is available
+function isGhAvailable() {
+  try {
+    execSync('gh --version', { encoding: 'utf-8', timeout: 5000, stdio: 'pipe' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function getRemoteUrl(projectPath) {
+  try {
+    const git = simpleGit(projectPath);
+    const url = await git.remote(['get-url', 'origin']);
+    const trimmed = (url || '').trim();
+    // Parse GitHub/GitLab URL from SSH or HTTPS format
+    // SSH: git@github.com:user/repo.git
+    // HTTPS: https://github.com/user/repo.git
+    let owner = '', repo = '', host = '';
+    const sshMatch = trimmed.match(/^git@([^:]+):([^/]+)\/(.+?)(?:\.git)?$/);
+    const httpsMatch = trimmed.match(/^https?:\/\/([^/]+)\/([^/]+)\/(.+?)(?:\.git)?$/);
+    if (sshMatch) {
+      host = sshMatch[1];
+      owner = sshMatch[2];
+      repo = sshMatch[3];
+    } else if (httpsMatch) {
+      host = httpsMatch[1];
+      owner = httpsMatch[2];
+      repo = httpsMatch[3];
+    }
+    return {
+      success: true,
+      url: trimmed,
+      host,
+      owner,
+      repo,
+      isGitHub: host.includes('github'),
+      isGitLab: host.includes('gitlab'),
+    };
+  } catch (e) {
+    return { success: false, error: e.message };
+  }
+}
+
+async function listPullRequests(projectPath, stateFilter = 'open') {
+  try {
+    if (!isGhAvailable()) {
+      return { success: false, error: 'gh_not_installed' };
+    }
+    const stateArg = stateFilter === 'all' ? '--state all' : `--state ${stateFilter}`;
+    const output = execSync(
+      `gh pr list ${stateArg} --json number,title,author,state,headRefName,url,createdAt,labels --limit 30`,
+      { cwd: projectPath, encoding: 'utf-8', timeout: 15000, stdio: ['pipe', 'pipe', 'pipe'] }
+    );
+    const prs = JSON.parse(output || '[]');
+    return { success: true, pullRequests: prs };
+  } catch (e) {
+    const msg = e.message || '';
+    if (msg.includes('gh_not_installed') || msg.includes('not found') || msg.includes('ENOENT')) {
+      return { success: false, error: 'gh_not_installed' };
+    }
+    if (msg.includes('not a git repository')) {
+      return { success: false, error: 'Not a git repository' };
+    }
+    // gh might return error for repos without remotes or non-GitHub repos
+    return { success: false, error: msg.slice(0, 500) };
+  }
+}
+
+async function getPullRequestDetail(projectPath, prNumber) {
+  try {
+    if (!isGhAvailable()) {
+      return { success: false, error: 'gh_not_installed' };
+    }
+    const output = execSync(
+      `gh pr view ${prNumber} --json number,title,body,author,state,headRefName,baseRefName,url,additions,deletions,files,reviews,comments`,
+      { cwd: projectPath, encoding: 'utf-8', timeout: 15000, stdio: ['pipe', 'pipe', 'pipe'] }
+    );
+    const pr = JSON.parse(output);
+    return { success: true, pullRequest: pr };
+  } catch (e) {
+    return { success: false, error: (e.message || '').slice(0, 500) };
+  }
+}
+
+async function checkoutPullRequest(projectPath, prNumber) {
+  try {
+    if (!isGhAvailable()) {
+      return { success: false, error: 'gh_not_installed' };
+    }
+    execSync(`gh pr checkout ${prNumber}`, {
+      cwd: projectPath,
+      encoding: 'utf-8',
+      timeout: 30000,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    return { success: true };
+  } catch (e) {
+    return { success: false, error: (e.message || '').slice(0, 500) };
+  }
+}
+
+async function getPrDiff(projectPath, prNumber) {
+  try {
+    if (!isGhAvailable()) {
+      return { success: false, error: 'gh_not_installed' };
+    }
+    const output = execSync(`gh pr diff ${prNumber}`, {
+      cwd: projectPath,
+      encoding: 'utf-8',
+      timeout: 15000,
+      maxBuffer: 10 * 1024 * 1024,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    return { success: true, diff: output };
+  } catch (e) {
+    return { success: false, error: (e.message || '').slice(0, 500) };
+  }
+}
+
 module.exports = {
   getGitStatus,
   getGitDiff,
@@ -474,6 +644,15 @@ module.exports = {
   gitDeleteBranch,
   gitStash,
   gitStashPop,
+  gitStashList,
+  gitStashApply,
+  gitStashDrop,
+  gitStashPushWithMessage,
   gitApplyPatch,
   gitStagePatch,
+  getRemoteUrl,
+  listPullRequests,
+  getPullRequestDetail,
+  checkoutPullRequest,
+  getPrDiff,
 };

@@ -76,6 +76,36 @@ export default function KanbanBoard({ project, onSwitchToTerminal }) {
     }
   }, [deleteTask]);
 
+  // Clear all done tasks (Task 23)
+  const handleClearDone = useCallback(async () => {
+    const doneTasks = grouped['done'] || [];
+    if (doneTasks.length === 0) return;
+    // Delete all done tasks in parallel
+    const results = await Promise.all(
+      doneTasks.map((task) => deleteTask(task.id))
+    );
+    const failures = results.filter((r) => !r.success);
+    if (failures.length > 0) {
+      console.warn(`Failed to delete ${failures.length} task(s)`);
+    }
+  }, [grouped, deleteTask]);
+
+  const handleStartAgent = useCallback(async (task) => {
+    try {
+      const { promptFile } = await window.api.writeTaskPrompt(project.path, task);
+      const termId = await createTerminal(project.id, project.path, `Agent: Task ${task.id}`, null);
+      const cmd = `claude -p "$(cat '${promptFile}')"\n`;
+      // Wait for the shell prompt before sending the command
+      const cleanup = window.api.onPtyData(termId, () => {
+        cleanup();
+        window.api.writePty(termId, cmd);
+      });
+      if (onSwitchToTerminal) onSwitchToTerminal();
+    } catch (err) {
+      console.error('Failed to start agent:', err);
+    }
+  }, [project, createTerminal, onSwitchToTerminal]);
+
   const handleGeneratePlan = useCallback(async ({ agentId, command, description }) => {
     setShowPlanModal(false);
     try {
@@ -169,7 +199,7 @@ export default function KanbanBoard({ project, onSwitchToTerminal }) {
       </div>
 
       {/* Board — scrollable */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden min-h-0">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden min-h-0" role="region" aria-label="Task board">
         <div className="flex gap-3 p-3">
           {COLUMNS.map((col) => (
             <KanbanColumn
@@ -180,6 +210,8 @@ export default function KanbanBoard({ project, onSwitchToTerminal }) {
               onDrop={handleDrop}
               onUnlock={handleUnlock}
               onEdit={handleEdit}
+              onStartAgent={handleStartAgent}
+              onClearDone={col.state === 'done' ? handleClearDone : undefined}
             />
           ))}
         </div>

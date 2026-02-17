@@ -3,6 +3,9 @@ import Sidebar from './components/Sidebar';
 import ProjectView from './components/ProjectView';
 import AddProjectModal from './components/AddProjectModal';
 import CommandPalette from './components/CommandPalette';
+import GlobalSearch from './components/GlobalSearch';
+import ClipboardHistory from './components/ClipboardHistory';
+import StatusBar from './components/StatusBar';
 import TerminalStateContext from './contexts/TerminalStateContext';
 import useProjectTerminals from './hooks/useProjectTerminals';
 
@@ -11,6 +14,8 @@ export default function App() {
   const [activeProjectId, setActiveProjectId] = useState(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
+  const [showGlobalSearch, setShowGlobalSearch] = useState(false);
+  const [showClipboardHistory, setShowClipboardHistory] = useState(false);
   const [activeTab, setActiveTab] = useState('terminal');
   const [showRestoreBanner, setShowRestoreBanner] = useState(false);
   const [restoredCount, setRestoredCount] = useState(0);
@@ -18,10 +23,13 @@ export default function App() {
 
   const terminalState = useProjectTerminals();
 
-  // Apply saved theme on load
+  // Apply saved theme and compact mode on load
   useEffect(() => {
     window.api.getTheme?.().then((theme) => {
       if (theme) document.documentElement.setAttribute('data-theme', theme);
+    });
+    window.api.getCompactMode?.().then((compact) => {
+      if (compact) document.documentElement.classList.add('compact-mode');
     });
   }, []);
 
@@ -90,6 +98,21 @@ export default function App() {
 
   const activeProject = projects.find((p) => p.id === activeProjectId);
 
+  // Fullscreen/distraction-free mode (Task 59)
+  const [fullscreenMode, setFullscreenMode] = useState(false);
+
+  const toggleFullscreen = useCallback(() => {
+    setFullscreenMode(prev => {
+      const newValue = !prev;
+      if (newValue) {
+        document.documentElement.classList.add('fullscreen-mode');
+      } else {
+        document.documentElement.classList.remove('fullscreen-mode');
+      }
+      return newValue;
+    });
+  }, []);
+
   // Keyboard shortcuts
   useEffect(() => {
     const handler = (e) => {
@@ -100,85 +123,145 @@ export default function App() {
         e.preventDefault();
         setShowCommandPalette((prev) => !prev);
       }
+      // Quick project switching (Task 40)
+      if ((e.ctrlKey || e.metaKey) && e.key >= '1' && e.key <= '9') {
+        e.preventDefault();
+        const index = parseInt(e.key, 10) - 1;
+        if (projects[index]) {
+          setActiveProjectId(projects[index].id);
+        }
+      }
+      // Fullscreen mode toggle (Task 59)
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'F') {
+        e.preventDefault();
+        toggleFullscreen();
+      }
+      // Global search (Task 37)
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'f') {
+        e.preventDefault();
+        setShowGlobalSearch(true);
+      }
+      // Clipboard history (Task 42)
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'V') {
+        e.preventDefault();
+        setShowClipboardHistory((prev) => !prev);
+      }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, []);
+  }, [projects, toggleFullscreen]);
 
   return (
     <TerminalStateContext.Provider value={terminalState}>
-      <div className="flex h-full">
-        {/* Title bar drag region */}
-        <div className="drag-region fixed top-0 left-0 right-0 h-8 z-50" />
+      <div className="flex flex-col h-full">
+        {/* Skip to content link for keyboard users */}
+        <a href="#main-content" className="skip-to-content">
+          Skip to main content
+        </a>
 
-        <Sidebar
-          projects={projects}
-          activeProjectId={activeProjectId}
-          onSelectProject={setActiveProjectId}
-          onAddProject={() => setShowAddModal(true)}
-          onRemoveProject={handleRemoveProject}
-          onSetActiveTab={setActiveTab}
+        {/* Visually hidden live region for screen reader announcements */}
+        <div
+          id="sr-announcements"
+          className="sr-only"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
         />
 
-        <main className="flex-1 flex flex-col min-w-0 pt-8">
-          {/* Session restore banner */}
-          {showRestoreBanner && (
-            <div
-              className="flex items-center justify-between px-4 py-2 text-sm border-b transition-all"
-              style={{
-                backgroundColor: '#1c3a2a',
-                borderColor: '#2ea04370',
-                color: '#3fb950',
-              }}
-            >
-              <span>
-                Restored {restoredCount} project session{restoredCount !== 1 ? 's' : ''} from previous workspace.
-              </span>
-              <button
-                onClick={() => setShowRestoreBanner(false)}
-                className="text-gray-400 hover:text-white transition ml-4"
-              >
-                x
-              </button>
-            </div>
-          )}
+        {/* Title bar drag region */}
+        <div className="drag-region fixed top-0 left-0 right-0 h-8 z-50" aria-hidden="true" />
 
-          {activeProject ? (
-            <ProjectView project={activeProject} activeTab={activeTab} onSetActiveTab={setActiveTab} />
-          ) : (
-            <div className="flex-1 flex items-center justify-center text-gray-500">
-              <div className="text-center">
-                <div className="text-6xl mb-4">&#9776;</div>
-                <p className="text-lg">Add a project to get started</p>
+        <div className="flex flex-1 min-h-0">
+          <Sidebar
+            projects={projects}
+            activeProjectId={activeProjectId}
+            onSelectProject={setActiveProjectId}
+            onAddProject={() => setShowAddModal(true)}
+            onRemoveProject={handleRemoveProject}
+            onSetActiveTab={setActiveTab}
+          />
+
+          <main id="main-content" className="flex-1 flex flex-col min-w-0 pt-8" role="main" aria-label="Project workspace">
+            {/* Session restore banner */}
+            {showRestoreBanner && (
+              <div
+                className="flex items-center justify-between px-4 py-2 text-sm border-b transition-all"
+                style={{
+                  backgroundColor: '#1c3a2a',
+                  borderColor: '#2ea04370',
+                  color: '#3fb950',
+                }}
+              >
+                <span>
+                  Restored {restoredCount} project session{restoredCount !== 1 ? 's' : ''} from previous workspace.
+                </span>
                 <button
-                  onClick={() => setShowAddModal(true)}
-                  className="mt-4 px-4 py-2 bg-accent text-white rounded hover:bg-accent-hover transition"
+                  onClick={() => setShowRestoreBanner(false)}
+                  className="text-gray-400 hover:text-white transition ml-4"
+                  aria-label="Dismiss restore notification"
                 >
-                  Add Project
+                  x
                 </button>
               </div>
-            </div>
-          )}
-        </main>
+            )}
 
-        <CommandPalette
-          isOpen={showCommandPalette}
-          onClose={() => setShowCommandPalette(false)}
-          projects={projects}
-          activeProjectId={activeProjectId}
-          onSelectProject={setActiveProjectId}
-          onSetActiveTab={setActiveTab}
-          onCreateTerminal={terminalState.createTerminal}
-          getProjectState={terminalState.getProjectState}
-          onFocusTerminal={terminalState.focusTerminal}
-        />
+            {activeProject ? (
+              <ProjectView project={activeProject} activeTab={activeTab} onSetActiveTab={setActiveTab} />
+            ) : (
+              <div className="flex-1 flex items-center justify-center text-gray-500">
+                <div className="text-center">
+                  <div className="text-6xl mb-4">&#9776;</div>
+                  <p className="text-lg">Add a project to get started</p>
+                  <button
+                    onClick={() => setShowAddModal(true)}
+                    className="mt-4 px-4 py-2 bg-accent text-white rounded hover:bg-accent-hover transition"
+                  >
+                    Add Project
+                  </button>
+                </div>
+              </div>
+            )}
+          </main>
 
-        {showAddModal && (
-          <AddProjectModal
-            onAdd={handleAddProject}
-            onClose={() => setShowAddModal(false)}
+          <CommandPalette
+            isOpen={showCommandPalette}
+            onClose={() => setShowCommandPalette(false)}
+            projects={projects}
+            activeProjectId={activeProjectId}
+            onSelectProject={setActiveProjectId}
+            onSetActiveTab={setActiveTab}
+            onCreateTerminal={terminalState.createTerminal}
+            getProjectState={terminalState.getProjectState}
+            onFocusTerminal={terminalState.focusTerminal}
           />
-        )}
+
+          <GlobalSearch
+            isOpen={showGlobalSearch}
+            onClose={() => setShowGlobalSearch(false)}
+            projects={projects}
+            onOpenFile={(projectId, filePath) => {
+              setActiveProjectId(projectId);
+              setActiveTab('files');
+            }}
+          />
+
+          <ClipboardHistory
+            isOpen={showClipboardHistory}
+            onClose={() => setShowClipboardHistory(false)}
+          />
+
+          {showAddModal && (
+            <AddProjectModal
+              onAdd={handleAddProject}
+              onClose={() => setShowAddModal(false)}
+            />
+          )}
+        </div>
+        <StatusBar
+          activeProject={activeProject}
+          projects={projects}
+          terminalState={terminalState}
+        />
       </div>
     </TerminalStateContext.Provider>
   );

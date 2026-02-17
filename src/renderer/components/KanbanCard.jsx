@@ -6,7 +6,7 @@ const PRIORITY_COLORS = {
   Low: 'border-gray-500',
 };
 
-export default function KanbanCard({ task, onUnlock, onEdit }) {
+export default function KanbanCard({ task, onUnlock, onEdit, onStartAgent }) {
   const handleDragStart = (e) => {
     e.dataTransfer.setData('text/plain', task.id);
     e.dataTransfer.effectAllowed = 'move';
@@ -20,6 +20,15 @@ export default function KanbanCard({ task, onUnlock, onEdit }) {
       onDragStart={handleDragStart}
       onClick={() => onEdit && onEdit(task)}
       className={`bg-surface-2 rounded border-l-4 ${borderColor} p-3 cursor-pointer hover:bg-surface-3 transition select-none`}
+      role="article"
+      aria-label={`Task ${task.id}: ${task.title}, priority ${task.priority}${task.lockedBy ? `, locked by ${task.lockedBy}` : ''}`}
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          if (onEdit) onEdit(task);
+        }
+      }}
     >
       {/* Header */}
       <div className="flex items-center justify-between gap-2 mb-1">
@@ -62,6 +71,7 @@ export default function KanbanCard({ task, onUnlock, onEdit }) {
               }}
               className="ml-auto text-yellow-500 hover:text-yellow-300 text-xs"
               title="Force unlock"
+              aria-label={`Force unlock task ${task.id}`}
             >
               &times;
             </button>
@@ -78,6 +88,24 @@ export default function KanbanCard({ task, onUnlock, onEdit }) {
             </span>
           ))}
         </div>
+      )}
+
+      {/* Start Agent button — only for pending tasks */}
+      {task.state === 'pending' && onStartAgent && (
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onStartAgent(task);
+          }}
+          className="mt-2 w-full flex items-center justify-center gap-1.5 px-2 py-1 text-xs bg-accent/20 text-accent rounded hover:bg-accent/30 transition"
+          title="Start an agent on this task"
+          aria-label={`Start agent on task ${task.id}`}
+        >
+          <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
+            <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" />
+          </svg>
+          Start Agent
+        </button>
       )}
     </div>
   );

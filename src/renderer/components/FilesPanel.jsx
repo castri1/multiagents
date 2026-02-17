@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import hljs from 'highlight.js/lib/core';
 import { marked } from 'marked';
+import FileMinimap from './FileMinimap';
 
 // Register common languages
 import javascript from 'highlight.js/lib/languages/javascript';
@@ -108,8 +109,15 @@ function ContextMenu({ x, y, items, onClose }) {
         onClose();
       }
     };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, [onClose]);
 
   return (
@@ -117,6 +125,8 @@ function ContextMenu({ x, y, items, onClose }) {
       ref={menuRef}
       className="fixed bg-surface-2 border border-surface-3 rounded shadow-lg py-1 z-50 min-w-[160px]"
       style={{ left: x, top: y }}
+      role="menu"
+      aria-label="File actions"
     >
       {items.map((item, index) => (
         <div key={index}>
@@ -125,6 +135,7 @@ function ContextMenu({ x, y, items, onClose }) {
           ) : (
           <button
             type="button"
+            role="menuitem"
             onClick={() => {
               item.onClick();
               onClose();
@@ -143,7 +154,7 @@ function ContextMenu({ x, y, items, onClose }) {
 // Confirmation Dialog Component
 function ConfirmDialog({ title, message, onConfirm, onCancel }) {
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" role="dialog" aria-modal="true" aria-label={title}>
       <div className="bg-surface-1 border border-surface-3 rounded-lg p-4 max-w-sm w-full mx-4">
         <h3 className="text-sm font-semibold text-gray-200 mb-2">{title}</h3>
         <p className="text-xs text-gray-400 mb-4">{message}</p>
@@ -269,6 +280,18 @@ function FileTreeItem({
           if (entry.isDirectory) onToggle(entry);
           else onSelect(entry.path, entry.name);
         }}
+        role="treeitem"
+        aria-selected={isSelected}
+        aria-expanded={entry.isDirectory ? isExpanded : undefined}
+        aria-label={`${entry.isDirectory ? 'Folder' : 'File'}: ${entry.name}${fileStatus ? `, ${fileStatus}` : ''}`}
+        tabIndex={isSelected ? 0 : -1}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            if (entry.isDirectory) onToggle(entry);
+            else onSelect(entry.path, entry.name);
+          }
+        }}
         className={`flex items-center gap-1.5 py-1 pr-3 cursor-pointer text-xs transition truncate ${
           isSelected
             ? 'bg-surface-2 text-white'
@@ -339,6 +362,7 @@ function FileTree({
   expanded,
   onExpandedChange,
   gitStatusMap = {},
+  searchQuery = '',
 }) {
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -355,6 +379,13 @@ function FileTree({
       setLoading(false);
     });
   }, [dirPath, refreshKey]);
+
+  // Filter entries based on search query (Task 50)
+  const filteredEntries = searchQuery.trim()
+    ? entries.filter((entry) =>
+        entry.name.toLowerCase().includes(searchQuery.toLowerCase())
+      )
+    : entries;
 
   const toggleDir = (entry) => {
     onExpandedChange((prev) => {
@@ -462,6 +493,12 @@ function FileTree({
         { label: 'New Folder', onClick: () => handleCreate(entry, 'folder') },
         { separator: true }
       );
+    } else {
+      // File-specific options
+      items.push(
+        { label: 'Open in External Editor', onClick: () => handleOpenExternal(entry) },
+        { separator: true }
+      );
     }
 
     items.push(
@@ -474,13 +511,22 @@ function FileTree({
     return items;
   };
 
+  const handleOpenExternal = async (entry) => {
+    try {
+      await window.api.openInExternalEditor(entry.path);
+    } catch (e) {
+      console.error('Failed to open in external editor:', e);
+    }
+    setContextMenu(null);
+  };
+
   if (loading && depth === 0) {
     return <div className="px-3 py-2 text-xs text-gray-600">Loading...</div>;
   }
 
   return (
     <>
-      {entries.map((entry) => (
+      {filteredEntries.map((entry) => (
         <div key={entry.path}>
           <FileTreeItem
             entry={entry}
@@ -665,8 +711,23 @@ export default function FilesPanel({ project }) {
   const [treeContextMenu, setTreeContextMenu] = useState(null);
   const [creatingInRoot, setCreatingInRoot] = useState(null);
   const [gitStatusMap, setGitStatusMap] = useState({});
+  const [searchQuery, setSearchQuery] = useState(''); // Task 50
   const selectedFileRef = useRef(null);
   const selectedNameRef = useRef('');
+
+  // Task 15: Edit mode state
+  const [editMode, setEditMode] = useState(false);
+  const [editContent, setEditContent] = useState('');
+  const [isDirty, setIsDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [pendingNavigation, setPendingNavigation] = useState(null);
+  const editorRef = useRef(null);
+
+  // Task 58: Minimap state
+  const [minimapVisible, setMinimapVisible] = useState(true);
+  const [scrollInfo, setScrollInfo] = useState({ scrollTop: 0, scrollHeight: 1, clientHeight: 1 });
+  const [cursorLine, setCursorLine] = useState(null);
+  const contentScrollRef = useRef(null);
 
   // Keep refs in sync for file watcher callback (Task 3.1)
   useEffect(() => {
@@ -694,8 +755,8 @@ export default function FilesPanel({ project }) {
   useEffect(() => {
     if (!project?.path) return;
 
-    // Start watching
-    window.api.watchFiles(project.path);
+    // Start watching (pass projectId for ignore pattern support - Task 54)
+    window.api.watchFiles(project.path, project.id);
 
     const cleanup = window.api.onFileChange(({ projectPath, changes }) => {
       if (projectPath !== project.path) return;
@@ -703,10 +764,10 @@ export default function FilesPanel({ project }) {
       // Bump refreshKey to force file tree re-read
       setRefreshKey((k) => k + 1);
 
-      // If the currently previewed file was changed, re-read it
+      // If the currently previewed file was changed externally and we are NOT editing, re-read it
       const currentFile = selectedFileRef.current;
       const currentName = selectedNameRef.current;
-      if (currentFile && changes.some((c) => c.absolutePath === currentFile)) {
+      if (currentFile && !isDirty && changes.some((c) => c.absolutePath === currentFile)) {
         window.api.readFile(currentFile).then((result) => {
           if (result.error) return;
           const isMarkdown = /\.(md|mdx)$/i.test(currentName);
@@ -725,13 +786,114 @@ export default function FilesPanel({ project }) {
       cleanup();
       window.api.unwatchFiles(project.path);
     };
-  }, [project?.path]);
+  }, [project?.path, isDirty]);
+  // Task 15: Cmd+S to save in edit mode
+  useEffect(() => {
+    const handler = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 's' && editMode && isDirty && selectedFile) {
+        e.preventDefault();
+        handleSave();
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [editMode, isDirty, selectedFile, editContent]);
 
-  const handleSelect = useCallback((filePath, fileName) => {
+  const handleSave = useCallback(async () => {
+    if (!selectedFile || !isDirty) return;
+    setSaving(true);
+    try {
+      const result = await window.api.writeFile(selectedFile, editContent);
+      if (result.success) {
+        setIsDirty(false);
+        // Update the preview content to match
+        const isMarkdown = /\.(md|mdx)$/i.test(selectedName);
+        setFileContent((prev) => prev ? {
+          ...prev,
+          content: editContent,
+          size: new Blob([editContent]).size,
+        } : prev);
+      } else {
+        alert(`Failed to save: ${result.error}`);
+      }
+    } catch (err) {
+      alert(`Failed to save: ${err.message}`);
+    }
+    setSaving(false);
+  }, [selectedFile, editContent, isDirty, selectedName]);
+
+  const handleToggleEdit = useCallback(() => {
+    if (editMode) {
+      // Switching from edit to preview
+      if (isDirty) {
+        // The content was modified — ask to save or discard
+        setPendingNavigation({ type: 'toggle-preview' });
+        return;
+      }
+      setEditMode(false);
+    } else {
+      // Switching to edit mode
+      if (fileContent?.content != null) {
+        setEditContent(fileContent.content);
+        setIsDirty(false);
+        setEditMode(true);
+        // Focus editor after render
+        setTimeout(() => editorRef.current?.focus(), 50);
+      }
+    }
+  }, [editMode, isDirty, fileContent]);
+
+  // Task 58: Track scroll position for minimap sync
+  const handleContentScroll = useCallback((e) => {
+    const el = e.target;
+    setScrollInfo({
+      scrollTop: el.scrollTop,
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+    });
+  }, []);
+
+  // Task 58: Minimap click/drag scroll handler
+  const handleMinimapScrollTo = useCallback((ratio) => {
+    const el = contentScrollRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollHeight - el.clientHeight;
+    el.scrollTop = ratio * maxScroll;
+  }, []);
+
+  // Task 58: Track cursor line in edit mode
+  const handleEditorSelect = useCallback((e) => {
+    const textarea = e.target;
+    const text = textarea.value.substring(0, textarea.selectionStart);
+    const line = text.split('\n').length - 1;
+    setCursorLine(line);
+  }, []);
+
+  // Task 58: Determine if minimap should show (file > 50 lines)
+  const minimapEligible = useMemo(() => {
+    if (!fileContent?.content) return false;
+    return fileContent.content.split('\n').length > 50;
+  }, [fileContent?.content]);
+
+  const performNavigation = useCallback((nav) => {
+    setIsDirty(false);
+    setEditMode(false);
+    if (nav.type === 'toggle-preview') {
+      // Just exit edit mode
+    } else if (nav.type === 'select-file') {
+      actuallySelectFile(nav.filePath, nav.fileName);
+    }
+    setPendingNavigation(null);
+  }, []);
+
+  const actuallySelectFile = useCallback((filePath, fileName) => {
     setSelectedFile(filePath);
     setSelectedName(fileName);
     setFileContent(null);
     setFileError(null);
+    setEditMode(false);
+    setIsDirty(false);
+    setEditContent('');
 
     const ext = fileName.split('.').pop().toLowerCase();
     if (BINARY_EXTS.has(ext)) {
@@ -761,6 +923,27 @@ export default function FilesPanel({ project }) {
     });
   }, []);
 
+  // Task 22: Listen for command palette open-file events
+  useEffect(() => {
+    const handler = (e) => {
+      const { filePath, fileName } = e.detail;
+      if (filePath && fileName) {
+        actuallySelectFile(filePath, fileName);
+      }
+    };
+    window.addEventListener('command-palette:open-file', handler);
+    return () => window.removeEventListener('command-palette:open-file', handler);
+  }, [actuallySelectFile]);
+
+  const handleSelect = useCallback((filePath, fileName) => {
+    // Task 15: Confirm before navigating away from unsaved changes
+    if (isDirty && selectedFile && filePath !== selectedFile) {
+      setPendingNavigation({ type: 'select-file', filePath, fileName });
+      return;
+    }
+    actuallySelectFile(filePath, fileName);
+  }, [isDirty, selectedFile, actuallySelectFile]);
+
   const handleTreeContextMenu = (e) => {
     e.preventDefault();
     setTreeContextMenu({
@@ -787,6 +970,8 @@ export default function FilesPanel({ project }) {
     }
   };
 
+  const canEdit = fileContent && (fileContent.type === 'code' || fileContent.type === 'markdown') && !fileContent.truncated;
+
   return (
     <div className="flex h-full">
       {/* File tree */}
@@ -797,7 +982,18 @@ export default function FilesPanel({ project }) {
         <div className="px-3 py-2 border-b border-surface-3">
           <h3 className="text-xs font-semibold text-gray-400 uppercase">Files</h3>
         </div>
-        <div className="flex-1 overflow-y-auto py-1">
+        {/* Search input (Task 50) */}
+        <div className="px-3 py-2 border-b border-surface-3">
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Filter files..."
+            aria-label="Filter files"
+            className="w-full px-2 py-1 bg-surface-0 border border-surface-3 rounded text-xs text-white placeholder-gray-600 focus:outline-none focus:border-accent"
+          />
+        </div>
+        <div className="flex-1 overflow-y-auto py-1" role="tree" aria-label="File explorer">
           {creatingInRoot && (
             <div className="flex items-center gap-1.5 py-1 pr-3" style={{ paddingLeft: '12px' }}>
               <span className="w-3" />
@@ -821,6 +1017,7 @@ export default function FilesPanel({ project }) {
             expanded={expanded}
             onExpandedChange={setExpanded}
             gitStatusMap={gitStatusMap}
+            searchQuery={searchQuery}
           />
         </div>
 
@@ -837,12 +1034,15 @@ export default function FilesPanel({ project }) {
         )}
       </div>
 
-      {/* Preview */}
+      {/* Preview / Editor */}
       <div className="flex-1 flex flex-col min-w-0 bg-surface-0">
         {selectedFile ? (
           <>
             <div className="px-4 py-2 border-b border-surface-3 bg-surface-1 flex items-center gap-2">
-              <span className="text-xs font-medium text-gray-300 truncate">{selectedName}</span>
+              <span className="text-xs font-medium text-gray-300 truncate">
+                {selectedName}
+                {isDirty && <span className="text-accent ml-1" title="Unsaved changes">*</span>}
+              </span>
               {fileContent?.size != null && (
                 <span className="text-[10px] text-gray-600 shrink-0">
                   {formatSize(fileContent.size)}
@@ -858,39 +1058,135 @@ export default function FilesPanel({ project }) {
                   {fileContent.language}
                 </span>
               )}
+              <div className="ml-auto flex items-center gap-1.5 shrink-0">
+                {editMode && isDirty && (
+                  <button
+                    type="button"
+                    onClick={handleSave}
+                    disabled={saving}
+                    className="px-2 py-1 text-[10px] font-medium bg-accent text-white rounded hover:bg-accent/80 transition-colors disabled:opacity-50"
+                    title="Save (Cmd+S)"
+                  >
+                    {saving ? 'Saving...' : 'Save'}
+                  </button>
+                )}
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={handleToggleEdit}
+                    className={`px-2 py-1 text-[10px] font-medium rounded transition-colors ${
+                      editMode
+                        ? 'bg-surface-3 text-white hover:bg-surface-2'
+                        : 'text-gray-400 hover:text-white hover:bg-surface-2'
+                    }`}
+                    title={editMode ? 'Switch to Preview' : 'Switch to Edit'}
+                  >
+                    {editMode ? 'Preview' : 'Edit'}
+                  </button>
+                )}
+                {minimapEligible && (
+                  <button
+                    type="button"
+                    onClick={() => setMinimapVisible((v) => !v)}
+                    className={`px-2 py-1 text-[10px] font-medium rounded transition-colors ${
+                      minimapVisible
+                        ? 'bg-surface-3 text-white hover:bg-surface-2'
+                        : 'text-gray-400 hover:text-white hover:bg-surface-2'
+                    }`}
+                    title={minimapVisible ? 'Hide Minimap' : 'Show Minimap'}
+                  >
+                    Minimap
+                  </button>
+                )}
+              </div>
             </div>
-            <div className="flex-1 overflow-auto">
-              {loading && (
-                <div className="p-4">
-                  <p className="text-gray-500 text-sm">Loading...</p>
-                </div>
-              )}
-              {fileError && (
-                <div className="p-4">
-                  <p className="text-gray-500 text-sm">{fileError}</p>
-                </div>
-              )}
-              {fileContent?.type === 'image' && (
-                <div className="flex items-center justify-center h-full p-4">
-                  <img
-                    src={`file://${fileContent.path}`}
-                    className="max-w-full max-h-full object-contain"
-                    alt={selectedName}
-                  />
-                </div>
-              )}
-              {fileContent?.type === 'code' && (
-                <div className="p-2">
-                  <HighlightedCode
-                    content={fileContent.content}
-                    language={fileContent.language}
-                  />
-                </div>
-              )}
-              {fileContent?.type === 'markdown' && (
-                <div className="p-6">
-                  <MarkdownPreview content={fileContent.content} />
-                </div>
+            <div className="flex-1 flex min-h-0">
+              <div
+                ref={contentScrollRef}
+                className="flex-1 overflow-auto"
+                onScroll={handleContentScroll}
+              >
+                {loading && (
+                  <div className="p-4">
+                    <p className="text-gray-500 text-sm">Loading...</p>
+                  </div>
+                )}
+                {fileError && (
+                  <div className="p-4">
+                    <p className="text-gray-500 text-sm">{fileError}</p>
+                  </div>
+                )}
+                {fileContent?.type === 'image' && (
+                  <div className="flex items-center justify-center h-full p-4">
+                    <img
+                      src={`file://${fileContent.path}`}
+                      className="max-w-full max-h-full object-contain"
+                      alt={selectedName}
+                    />
+                  </div>
+                )}
+                {fileContent?.type === 'code' && !editMode && (
+                  <div className="p-2">
+                    <HighlightedCode
+                      content={fileContent.content}
+                      language={fileContent.language}
+                    />
+                  </div>
+                )}
+                {fileContent?.type === 'markdown' && !editMode && (
+                  <div className="p-6">
+                    <MarkdownPreview content={fileContent.content} />
+                  </div>
+                )}
+                {editMode && (fileContent?.type === 'code' || fileContent?.type === 'markdown') && (
+                  <div className="flex h-full">
+                    <textarea
+                      ref={editorRef}
+                      value={editContent}
+                      onChange={(e) => {
+                        setEditContent(e.target.value);
+                        setIsDirty(true);
+                      }}
+                      onKeyDown={(e) => {
+                        // Handle Tab key for indentation
+                        if (e.key === 'Tab') {
+                          e.preventDefault();
+                          const start = e.target.selectionStart;
+                          const end = e.target.selectionEnd;
+                          const newValue = editContent.substring(0, start) + '  ' + editContent.substring(end);
+                          setEditContent(newValue);
+                          setIsDirty(true);
+                          // Restore cursor position after React re-render
+                          setTimeout(() => {
+                            e.target.selectionStart = start + 2;
+                            e.target.selectionEnd = start + 2;
+                          }, 0);
+                        }
+                      }}
+                      onSelect={handleEditorSelect}
+                      onClick={handleEditorSelect}
+                      className="flex-1 bg-transparent text-gray-200 text-xs font-mono leading-5 p-4 resize-none outline-none border-none w-full"
+                      spellCheck={false}
+                      style={{
+                        tabSize: 2,
+                        minHeight: '100%',
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+              {/* Task 58: Minimap panel */}
+              {minimapVisible && minimapEligible && fileContent?.content != null && (
+                <FileMinimap
+                  content={editMode ? editContent : fileContent.content}
+                  scrollTop={scrollInfo.scrollTop}
+                  scrollHeight={scrollInfo.scrollHeight}
+                  clientHeight={scrollInfo.clientHeight}
+                  onScrollTo={handleMinimapScrollTo}
+                  cursorLine={editMode ? cursorLine : null}
+                  searchMatches={null}
+                  language={fileContent.language}
+                />
               )}
             </div>
           </>
@@ -900,6 +1196,44 @@ export default function FilesPanel({ project }) {
           </div>
         )}
       </div>
+
+      {/* Unsaved changes confirmation dialog (Task 15) */}
+      {pendingNavigation && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" role="dialog" aria-modal="true" aria-label="Unsaved changes">
+          <div className="bg-surface-1 border border-surface-3 rounded-lg p-4 max-w-sm w-full mx-4">
+            <h3 className="text-sm font-semibold text-gray-200 mb-2">Unsaved Changes</h3>
+            <p className="text-xs text-gray-400 mb-4">
+              You have unsaved changes. Do you want to save before leaving?
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingNavigation(null)}
+                className="px-3 py-1.5 text-xs text-gray-400 hover:text-gray-200 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => performNavigation(pendingNavigation)}
+                className="px-3 py-1.5 text-xs bg-red-600 text-white rounded hover:bg-red-700 transition-colors"
+              >
+                Discard
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await handleSave();
+                  performNavigation(pendingNavigation);
+                }}
+                className="px-3 py-1.5 text-xs bg-accent text-white rounded hover:bg-accent/80 transition-colors"
+              >
+                Save
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -3,12 +3,7 @@ import TerminalTab from './TerminalTab';
 import MergedTerminalView from './MergedTerminalView';
 import { useTerminalState } from '../contexts/TerminalStateContext';
 
-const LAYOUT_STYLES = {
-  single: { gridTemplateColumns: '1fr', gridTemplateRows: '1fr' },
-  'split-h': { gridTemplateColumns: '1fr 1fr', gridTemplateRows: '1fr' },
-  'split-v': { gridTemplateColumns: '1fr', gridTemplateRows: '1fr 1fr' },
-  quad: { gridTemplateColumns: '1fr 1fr', gridTemplateRows: '1fr 1fr' },
-};
+const MIN_PANE_PCT = 15; // minimum pane size as percentage
 
 export default function TerminalPanel({ project }) {
   const {
@@ -33,7 +28,18 @@ export default function TerminalPanel({ project }) {
   const [draggedTabId, setDraggedTabId] = useState(null);
   const [showMergedView, setShowMergedView] = useState(false);
   const [searchVisible, setSearchVisible] = useState(false);
+  const [syncScroll, setSyncScroll] = useState(false);
   const terminalRefs = useRef({});
+  const syncScrollingRef = useRef(false); // guard against recursive scroll events
+
+  // Split ratio state (percentages for first pane)
+  const [splitRatioH, setSplitRatioH] = useState(50); // horizontal split: left pane %
+  const [splitRatioV, setSplitRatioV] = useState(50); // vertical split: top pane %
+
+  // Ref for the grid container (needed for resize calculations)
+  const gridContainerRef = useRef(null);
+  const resizingRef = useRef(null); // tracks active resize operation
+  const fitDebounceRef = useRef(null);
 
   // Create initial terminal on first mount for this project (skip if session restored)
   useEffect(() => {
@@ -41,6 +47,117 @@ export default function TerminalPanel({ project }) {
       createTerminal(projectId, project.path, 'Terminal 1');
     }
   }, [projectId]);
+
+  // Reset split ratios when layout changes to single
+  useEffect(() => {
+    if (grid.layout === 'single') {
+      setSplitRatioH(50);
+      setSplitRatioV(50);
+    }
+  }, [grid.layout]);
+
+  // Debounced fit for all visible terminals
+  const debouncedFitAll = useCallback(() => {
+    if (fitDebounceRef.current) clearTimeout(fitDebounceRef.current);
+    fitDebounceRef.current = setTimeout(() => {
+      // Trigger a window resize event so ResizeObservers in useTerminal pick it up
+      window.dispatchEvent(new Event('resize'));
+    }, 50);
+  }, []);
+
+  // --- Synchronized scrolling (Task 73) ---
+  useEffect(() => {
+    if (!syncScroll || grid.layout === 'single') return;
+
+    const disposables = [];
+
+    // For each visible pane terminal, attach a scroll listener
+    grid.panes.forEach((termId) => {
+      if (!termId) return;
+      const ref = terminalRefs.current[termId];
+      if (!ref || !ref.onScroll) return;
+
+      const dispose = ref.onScroll((scrollPosition) => {
+        if (syncScrollingRef.current) return; // prevent recursion
+        syncScrollingRef.current = true;
+
+        // Propagate scroll to all other visible pane terminals
+        grid.panes.forEach((otherTermId) => {
+          if (!otherTermId || otherTermId === termId) return;
+          const otherRef = terminalRefs.current[otherTermId];
+          if (otherRef && otherRef.scrollToLine) {
+            otherRef.scrollToLine(scrollPosition);
+          }
+        });
+
+        // Release the guard after a micro-task
+        Promise.resolve().then(() => {
+          syncScrollingRef.current = false;
+        });
+      });
+
+      disposables.push(dispose);
+    });
+
+    return () => {
+      disposables.forEach((dispose) => {
+        if (typeof dispose === 'function') dispose();
+      });
+    };
+  }, [syncScroll, grid.layout, grid.panes, revision]);
+
+  // --- Resize handle logic ---
+  const handleResizeStart = useCallback((e, axis) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const container = gridContainerRef.current;
+    if (!container) return;
+
+    const rect = container.getBoundingClientRect();
+    resizingRef.current = { axis, rect };
+
+    // Add a full-screen overlay to capture mouse events and set cursor
+    const overlay = document.createElement('div');
+    overlay.id = 'resize-overlay';
+    overlay.style.cssText = `position:fixed;top:0;left:0;right:0;bottom:0;z-index:9999;cursor:${
+      axis === 'horizontal' ? 'col-resize' : 'row-resize'
+    };`;
+    document.body.appendChild(overlay);
+
+    const handleMouseMove = (ev) => {
+      if (!resizingRef.current) return;
+      const { axis: a, rect: r } = resizingRef.current;
+      let ratio;
+      if (a === 'horizontal') {
+        ratio = ((ev.clientX - r.left) / r.width) * 100;
+        ratio = Math.max(MIN_PANE_PCT, Math.min(100 - MIN_PANE_PCT, ratio));
+        setSplitRatioH(ratio);
+      } else {
+        ratio = ((ev.clientY - r.top) / r.height) * 100;
+        ratio = Math.max(MIN_PANE_PCT, Math.min(100 - MIN_PANE_PCT, ratio));
+        setSplitRatioV(ratio);
+      }
+      debouncedFitAll();
+    };
+
+    const handleMouseUp = () => {
+      resizingRef.current = null;
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+      const ov = document.getElementById('resize-overlay');
+      if (ov) ov.remove();
+      debouncedFitAll();
+    };
+
+    document.addEventListener('mousemove', handleMouseMove);
+    document.addEventListener('mouseup', handleMouseUp);
+  }, [debouncedFitAll]);
+
+  const handleDividerDoubleClick = useCallback((axis) => {
+    if (axis === 'horizontal') setSplitRatioH(50);
+    else setSplitRatioV(50);
+    debouncedFitAll();
+  }, [debouncedFitAll]);
 
   const handleCreateTerminal = useCallback(() => {
     createTerminal(projectId, project.path);
@@ -174,6 +291,19 @@ export default function TerminalPanel({ project }) {
         e.preventDefault();
         handleUnsplit();
       }
+      // Terminal zoom shortcuts (Task 32)
+      if (mod && e.key === '=') {
+        e.preventDefault();
+        handleZoomIn();
+      }
+      if (mod && e.key === '-') {
+        e.preventDefault();
+        handleZoomOut();
+      }
+      if (mod && e.key === '0') {
+        e.preventDefault();
+        handleZoomReset();
+      }
       if (mod && e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         e.preventDefault();
         const { layout, focusedPaneIndex } = grid;
@@ -226,15 +356,175 @@ export default function TerminalPanel({ project }) {
     URL.revokeObjectURL(url);
   }, [grid, terminals]);
 
+  // Clear terminal buffer (Task 31)
+  const handleClearTerminal = useCallback(() => {
+    const focusedId = grid.panes[grid.focusedPaneIndex];
+    const ref = terminalRefs.current[focusedId];
+    if (ref) {
+      ref.clear();
+    }
+  }, [grid]);
+
+  // Terminal zoom functions (Task 32)
+  const handleZoomIn = useCallback(() => {
+    const focusedId = grid.panes[grid.focusedPaneIndex];
+    const ref = terminalRefs.current[focusedId];
+    if (ref) ref.zoomIn();
+  }, [grid]);
+
+  const handleZoomOut = useCallback(() => {
+    const focusedId = grid.panes[grid.focusedPaneIndex];
+    const ref = terminalRefs.current[focusedId];
+    if (ref) ref.zoomOut();
+  }, [grid]);
+
+  const handleZoomReset = useCallback(() => {
+    const focusedId = grid.panes[grid.focusedPaneIndex];
+    const ref = terminalRefs.current[focusedId];
+    if (ref) ref.zoomReset();
+  }, [grid]);
+
   const canSplitRight = grid.layout === 'single' || grid.layout === 'split-v';
   const canSplitDown = grid.layout === 'single' || grid.layout === 'split-h';
   const canUnsplit = grid.layout !== 'single';
+
+  // --- Render a single pane ---
+  const renderPane = (paneIndex, style) => {
+    const termId = grid.panes[paneIndex];
+    const isFocused = paneIndex === grid.focusedPaneIndex;
+    const isDropTarget = dropTargetPane === paneIndex;
+    const termName = termId ? terminals.find((t) => t.id === termId)?.name || 'Terminal' : 'Empty pane';
+    return (
+      <div
+        key={`pane-${paneIndex}`}
+        className="relative min-h-0 min-w-0 overflow-hidden"
+        aria-label={termName}
+        style={{
+          ...style,
+          backgroundColor: '#0d1117',
+          outline: isDropTarget
+            ? '2px solid #58a6ff'
+            : isFocused && grid.layout !== 'single'
+            ? '1px solid #58a6ff'
+            : 'none',
+          outlineOffset: '-1px',
+        }}
+        onClick={() => focusPane(projectId, paneIndex)}
+        onDragOver={(e) => handlePaneDragOver(e, paneIndex)}
+        onDragLeave={(e) => handlePaneDragLeave(e, paneIndex)}
+        onDrop={(e) => handlePaneDrop(e, paneIndex)}
+      >
+        {isDropTarget && (
+          <div
+            className="absolute inset-0 z-10 pointer-events-none"
+            style={{ backgroundColor: 'rgba(88, 166, 255, 0.08)' }}
+          />
+        )}
+        {termId ? (
+          <TerminalTab
+            key={termId}
+            ref={(el) => { if (el) terminalRefs.current[termId] = el; }}
+            ptyId={termId}
+            isActive={!showMergedView}
+            searchVisible={searchVisible && paneIndex === grid.focusedPaneIndex}
+            onSearchClose={() => setSearchVisible(false)}
+            projectId={projectId}
+            projectPath={project.path}
+          />
+        ) : (
+          <div className="flex items-center justify-center h-full text-gray-600 text-xs">
+            Empty pane — drag a terminal here
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  // --- Render a resize divider ---
+  const renderDivider = (axis, key) => {
+    const isHorizontal = axis === 'horizontal'; // horizontal axis = col-resize (vertical bar)
+    return (
+      <div
+        key={key || `divider-${axis}`}
+        onMouseDown={(e) => handleResizeStart(e, axis)}
+        onDoubleClick={() => handleDividerDoubleClick(axis)}
+        style={{
+          flexShrink: 0,
+          width: isHorizontal ? '5px' : '100%',
+          height: isHorizontal ? '100%' : '5px',
+          cursor: isHorizontal ? 'col-resize' : 'row-resize',
+          backgroundColor: '#30363d',
+          transition: 'background-color 0.15s',
+          zIndex: 5,
+        }}
+        className="resize-divider"
+        onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#58a6ff'; }}
+        onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = '#30363d'; }}
+      />
+    );
+  };
+
+  // --- Build the pane layout based on grid.layout ---
+  const renderPanes = () => {
+    const { layout } = grid;
+
+    if (layout === 'single') {
+      return renderPane(0, { flex: 1 });
+    }
+
+    if (layout === 'split-h') {
+      return (
+        <div style={{ display: 'flex', flexDirection: 'row', width: '100%', height: '100%' }}>
+          {renderPane(0, { width: `calc(${splitRatioH}% - 2.5px)`, height: '100%' })}
+          {renderDivider('horizontal')}
+          {renderPane(1, { flex: 1, height: '100%' })}
+        </div>
+      );
+    }
+
+    if (layout === 'split-v') {
+      return (
+        <div style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100%' }}>
+          {renderPane(0, { height: `calc(${splitRatioV}% - 2.5px)`, width: '100%' })}
+          {renderDivider('vertical')}
+          {renderPane(1, { flex: 1, width: '100%' })}
+        </div>
+      );
+    }
+
+    if (layout === 'quad') {
+      // Quad: 2x2 grid using nested flex
+      // Top row: panes 0, 1 with horizontal divider
+      // Bottom row: panes 2, 3 with horizontal divider
+      // Vertical divider between rows
+      return (
+        <div style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100%' }}>
+          {/* Top row */}
+          <div style={{ display: 'flex', flexDirection: 'row', height: `calc(${splitRatioV}% - 2.5px)` }}>
+            {renderPane(0, { width: `calc(${splitRatioH}% - 2.5px)`, height: '100%' })}
+            {renderDivider('horizontal', 'divider-h-top')}
+            {renderPane(1, { flex: 1, height: '100%' })}
+          </div>
+          {renderDivider('vertical', 'divider-v-quad')}
+          {/* Bottom row */}
+          <div style={{ display: 'flex', flexDirection: 'row', flex: 1 }}>
+            {renderPane(2, { width: `calc(${splitRatioH}% - 2.5px)`, height: '100%' })}
+            {renderDivider('horizontal', 'divider-h-bottom')}
+            {renderPane(3, { flex: 1, height: '100%' })}
+          </div>
+        </div>
+      );
+    }
+
+    // Fallback: render single
+    return renderPane(0, { flex: 1 });
+  };
 
   return (
     <div className="flex flex-col h-full">
       {/* Tab bar + split controls */}
       <div className="flex items-center bg-surface-1 border-b border-surface-3 px-1">
-        <div className="flex-1 flex items-center overflow-x-auto">
+        <div className="flex-1 flex items-center overflow-x-auto" role="tablist" aria-label="Terminal tabs">
           {terminals.map((tab) => {
             const isInPane = grid.panes.includes(tab.id);
             const isFocused = grid.panes[grid.focusedPaneIndex] === tab.id;
@@ -247,6 +537,10 @@ export default function TerminalPanel({ project }) {
                 onDragEnd={handleTabDragEnd}
                 onClick={() => handleTabClick(tab.id)}
                 onDoubleClick={() => handleDoubleClick(tab)}
+                role="tab"
+                aria-selected={isFocused}
+                aria-label={tab.name}
+                tabIndex={isFocused ? 0 : -1}
                 className={`group flex items-center gap-1 px-3 py-1.5 text-xs cursor-pointer border-b-2 shrink-0 transition ${
                   isDragging
                     ? 'opacity-40 border-accent text-white bg-surface-0'
@@ -281,6 +575,7 @@ export default function TerminalPanel({ project }) {
                     handleCloseTerminal(tab.id);
                   }}
                   className="ml-1 w-4 h-4 flex items-center justify-center rounded opacity-0 group-hover:opacity-100 hover:bg-surface-3 text-gray-500 hover:text-white transition"
+                  aria-label={`Close ${tab.name}`}
                 >
                   x
                 </button>
@@ -291,6 +586,7 @@ export default function TerminalPanel({ project }) {
             onClick={handleCreateTerminal}
             className="px-2 py-1.5 text-gray-500 hover:text-white transition text-sm"
             title="New Terminal (Cmd+T)"
+            aria-label="New Terminal"
           >
             +
           </button>
@@ -302,6 +598,7 @@ export default function TerminalPanel({ project }) {
             onClick={handleCopyOutput}
             className="px-1.5 py-1 text-[10px] text-gray-400 hover:text-white hover:bg-surface-3 rounded transition"
             title="Copy All Output"
+            aria-label="Copy all terminal output"
           >
             Copy
           </button>
@@ -309,13 +606,65 @@ export default function TerminalPanel({ project }) {
             onClick={handleSaveOutput}
             className="px-1.5 py-1 text-[10px] text-gray-400 hover:text-white hover:bg-surface-3 rounded transition"
             title="Save Output as .txt"
+            aria-label="Save terminal output as text file"
           >
             Save
+          </button>
+          <button
+            onClick={handleClearTerminal}
+            className="px-1.5 py-1 text-[10px] text-gray-400 hover:text-white hover:bg-surface-3 rounded transition"
+            title="Clear Terminal"
+            aria-label="Clear terminal"
+          >
+            Clear
+          </button>
+        </div>
+
+        {/* Zoom controls (Task 32) */}
+        <div className="flex items-center gap-0.5 px-1 border-l border-surface-3 ml-1">
+          <button
+            onClick={handleZoomOut}
+            className="px-1.5 py-1 text-[10px] text-gray-400 hover:text-white hover:bg-surface-3 rounded transition"
+            title="Zoom Out (Cmd+-)"
+            aria-label="Zoom out"
+          >
+            -
+          </button>
+          <button
+            onClick={handleZoomReset}
+            className="px-1.5 py-1 text-[10px] text-gray-400 hover:text-white hover:bg-surface-3 rounded transition"
+            title="Reset Zoom (Cmd+0)"
+            aria-label="Reset zoom to 100%"
+          >
+            100%
+          </button>
+          <button
+            onClick={handleZoomIn}
+            className="px-1.5 py-1 text-[10px] text-gray-400 hover:text-white hover:bg-surface-3 rounded transition"
+            title="Zoom In (Cmd+=)"
+            aria-label="Zoom in"
+          >
+            +
           </button>
         </div>
 
         {/* Split controls + merged view toggle */}
         <div className="flex items-center gap-0.5 px-1 border-l border-surface-3 ml-1">
+          {/* Sync scroll toggle (Task 73) */}
+          {grid.layout !== 'single' && (
+            <button
+              onClick={() => setSyncScroll(!syncScroll)}
+              className={`px-1.5 py-1 text-[10px] rounded transition flex items-center gap-0.5 ${
+                syncScroll
+                  ? 'text-green-400 bg-surface-3 font-semibold'
+                  : 'text-gray-400 hover:text-white hover:bg-surface-3'
+              }`}
+              title={syncScroll ? 'Disable Synchronized Scrolling' : 'Enable Synchronized Scrolling'}
+              aria-label={syncScroll ? 'Disable synchronized scrolling' : 'Enable synchronized scrolling'}
+            >
+              {syncScroll ? 'SYNC' : 'Sync'}
+            </button>
+          )}
           <button
             onClick={() => setShowMergedView(!showMergedView)}
             className={`px-1.5 py-1 text-[10px] rounded transition ${
@@ -363,66 +712,21 @@ export default function TerminalPanel({ project }) {
         </div>
       )}
 
-      {/* Grid area */}
+      {/* Panes area with resizable dividers */}
       <div
-        className={`flex-1 min-h-0 relative ${showMergedView ? 'hidden' : ''}`}
+        ref={gridContainerRef}
+        className="flex-1 min-h-0 relative"
         style={{
-          display: showMergedView ? 'none' : 'grid',
-          gap: '1px',
-          backgroundColor: '#30363d',
-          ...LAYOUT_STYLES[grid.layout],
+          display: showMergedView ? 'none' : 'flex',
+          backgroundColor: '#0d1117',
         }}
       >
-        {/* Pane containers for layout, borders, and drag-drop targets */}
-        {grid.panes.map((termId, paneIndex) => {
-          const isFocused = paneIndex === grid.focusedPaneIndex;
-          const isDropTarget = dropTargetPane === paneIndex;
-          return (
-            <div
-              key={`pane-${paneIndex}`}
-              className="relative min-h-0 min-w-0"
-              style={{
-                backgroundColor: '#0d1117',
-                outline: isDropTarget
-                  ? '2px solid #58a6ff'
-                  : isFocused && grid.layout !== 'single'
-                  ? '1px solid #58a6ff'
-                  : 'none',
-                outlineOffset: '-1px',
-              }}
-              onClick={() => focusPane(projectId, paneIndex)}
-              onDragOver={(e) => handlePaneDragOver(e, paneIndex)}
-              onDragLeave={(e) => handlePaneDragLeave(e, paneIndex)}
-              onDrop={(e) => handlePaneDrop(e, paneIndex)}
-            >
-              {isDropTarget && (
-                <div
-                  className="absolute inset-0 z-10 pointer-events-none"
-                  style={{ backgroundColor: 'rgba(88, 166, 255, 0.08)' }}
-                />
-              )}
-              {/* Render the terminal assigned to this pane (keyed by terminal ID for persistence) */}
-              {termId ? (
-                <TerminalTab
-                  key={termId}
-                  ref={(el) => { if (el) terminalRefs.current[termId] = el; }}
-                  ptyId={termId}
-                  isActive={!showMergedView}
-                  searchVisible={searchVisible && paneIndex === grid.focusedPaneIndex}
-                  onSearchClose={() => setSearchVisible(false)}
-                />
-              ) : (
-                <div className="flex items-center justify-center h-full text-gray-600 text-xs">
-                  Empty pane — drag a terminal here
-                </div>
-              )}
-            </div>
-          );
-        })}
-        {grid.panes.length === 0 && (
-          <div className="flex items-center justify-center h-full text-gray-500 text-sm" style={{ backgroundColor: '#0d1117' }}>
+        {grid.panes.length === 0 ? (
+          <div className="flex items-center justify-center h-full w-full text-gray-500 text-sm" style={{ backgroundColor: '#0d1117' }}>
             No terminals open. Press + or Cmd+T to create one.
           </div>
+        ) : (
+          renderPanes()
         )}
       </div>
 
@@ -430,7 +734,7 @@ export default function TerminalPanel({ project }) {
       {terminals
         .filter((t) => !grid.panes.includes(t.id))
         .map((tab) => (
-          <TerminalTab key={tab.id} ptyId={tab.id} isActive={false} />
+          <TerminalTab key={tab.id} ptyId={tab.id} isActive={false} projectId={projectId} projectPath={project.path} />
         ))}
     </div>
   );

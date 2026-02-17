@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import useGit from '../hooks/useGit';
 import BranchSelector from './BranchSelector';
+import StashManager from './StashManager';
 import hljs from 'highlight.js';
 import 'highlight.js/styles/github-dark.css';
 
@@ -40,7 +41,7 @@ function Toast({ message, type, onClose }) {
 
 function ConfirmDialog({ message, onConfirm, onCancel }) {
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" role="dialog" aria-modal="true" aria-label="Confirmation">
       <div className="bg-surface-2 rounded-lg p-4 max-w-sm mx-4 shadow-xl border border-surface-3">
         <p className="text-sm text-gray-200 mb-4">{message}</p>
         <div className="flex justify-end gap-2">
@@ -167,9 +168,121 @@ function getLanguage(filePath) {
   return langMap[extension] || null;
 }
 
-function InlineDiffView({ diff, filePath, selectedLines, onLineToggle, viewMode }) {
+// AI Review comment annotation displayed inline in diff (Task 62)
+function ReviewAnnotation({ comment, onDismiss }) {
+  const [expanded, setExpanded] = useState(true);
+  const severityStyles = {
+    error: {
+      border: 'border-red-500/60',
+      bg: 'bg-red-950/40',
+      badge: 'bg-red-600 text-white',
+      icon: 'text-red-400',
+      label: 'Error',
+    },
+    warning: {
+      border: 'border-yellow-500/60',
+      bg: 'bg-yellow-950/40',
+      badge: 'bg-yellow-600 text-white',
+      icon: 'text-yellow-400',
+      label: 'Warning',
+    },
+    info: {
+      border: 'border-blue-500/60',
+      bg: 'bg-blue-950/40',
+      badge: 'bg-blue-600 text-white',
+      icon: 'text-blue-400',
+      label: 'Info',
+    },
+  };
+  const style = severityStyles[comment.severity] || severityStyles.info;
+
+  return (
+    <div className={`border-l-2 ${style.border} ${style.bg} mx-1 my-0.5 rounded-r text-xs`}>
+      <div className="flex items-center gap-2 px-2 py-1">
+        <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${style.badge}`}>
+          {style.label}
+        </span>
+        <button
+          onClick={(e) => { e.stopPropagation(); setExpanded(!expanded); }}
+          className="text-gray-400 hover:text-gray-200 text-[10px]"
+        >
+          {expanded ? '[collapse]' : '[expand]'}
+        </button>
+        <button
+          onClick={(e) => { e.stopPropagation(); onDismiss(); }}
+          className="ml-auto text-gray-500 hover:text-gray-300 text-[10px]"
+          title="Dismiss comment"
+        >
+          dismiss
+        </button>
+      </div>
+      {expanded && (
+        <div className="px-2 pb-1.5 text-gray-300 font-sans leading-snug">
+          {comment.message}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// AI Review summary panel (Task 62)
+function ReviewSummary({ comments, onClearAll }) {
+  const counts = useMemo(() => {
+    const c = { error: 0, warning: 0, info: 0 };
+    for (const comment of comments) {
+      c[comment.severity] = (c[comment.severity] || 0) + 1;
+    }
+    return c;
+  }, [comments]);
+
+  if (comments.length === 0) return null;
+
+  return (
+    <div className="flex items-center gap-3 px-3 py-1.5 bg-surface-1 border border-surface-3 rounded text-xs mb-2 shrink-0">
+      <span className="text-gray-400 font-semibold">AI Review:</span>
+      {counts.error > 0 && (
+        <span className="flex items-center gap-1">
+          <span className="w-2 h-2 rounded-full bg-red-500 inline-block"></span>
+          <span className="text-red-400">{counts.error} error{counts.error !== 1 ? 's' : ''}</span>
+        </span>
+      )}
+      {counts.warning > 0 && (
+        <span className="flex items-center gap-1">
+          <span className="w-2 h-2 rounded-full bg-yellow-500 inline-block"></span>
+          <span className="text-yellow-400">{counts.warning} warning{counts.warning !== 1 ? 's' : ''}</span>
+        </span>
+      )}
+      {counts.info > 0 && (
+        <span className="flex items-center gap-1">
+          <span className="w-2 h-2 rounded-full bg-blue-500 inline-block"></span>
+          <span className="text-blue-400">{counts.info} info</span>
+        </span>
+      )}
+      <button
+        onClick={onClearAll}
+        className="ml-auto text-gray-500 hover:text-gray-300 transition"
+      >
+        Clear All
+      </button>
+    </div>
+  );
+}
+
+function InlineDiffView({ diff, filePath, selectedLines, onLineToggle, viewMode, reviewComments, onDismissComment }) {
   const hunks = useMemo(() => parseDiff(diff), [diff]);
   const language = useMemo(() => getLanguage(filePath), [filePath]);
+
+  // Build a map from line number to review comments for quick lookup
+  const commentsByLine = useMemo(() => {
+    const map = {};
+    if (reviewComments) {
+      for (const c of reviewComments) {
+        if (!map[c.line]) map[c.line] = [];
+        map[c.line].push(c);
+      }
+    }
+    return map;
+  }, [reviewComments]);
 
   if (!hunks.length) {
     return <p className="text-gray-500 text-sm">{diff || 'No changes'}</p>;
@@ -200,34 +313,43 @@ function InlineDiffView({ diff, filePath, selectedLines, onLineToggle, viewMode 
               }
 
               const isSelectable = line.type === 'add' || line.type === 'delete';
+              const lineComments = line.newNum ? (commentsByLine[line.newNum] || []) : [];
 
               return (
-                <div
-                  key={lineIdx}
-                  className={`flex ${bgClass} ${isSelectable ? 'cursor-pointer hover:bg-surface-2' : ''} ${isSelected ? 'ring-1 ring-accent' : ''}`}
-                  onClick={() => isSelectable && lineNum && onLineToggle(lineNum)}
-                >
-                  <span className="w-12 text-right text-gray-600 select-none shrink-0 px-1">
-                    {line.oldNum ?? ''}
-                  </span>
-                  <span className="w-12 text-right text-gray-600 select-none shrink-0 px-1">
-                    {line.newNum ?? ''}
-                  </span>
-                  <span className={`${textClass} px-2 whitespace-pre flex-1 overflow-hidden`}>
-                    {language && viewMode === 'syntax' && line.type !== 'header' ? (
-                      <span dangerouslySetInnerHTML={{ 
-                        __html: hljs.highlight(line.text, { language }).value 
-                      }} />
-                    ) : (
-                      line.text
-                    )}
-                  </span>
-                  {isSelectable && (
-                    <span className={`w-4 text-center ${isSelected ? 'text-accent' : 'text-gray-700'}`}>
-                      {isSelected ? '✓' : ''}
+                <React.Fragment key={lineIdx}>
+                  <div
+                    className={`flex ${bgClass} ${isSelectable ? 'cursor-pointer hover:bg-surface-2' : ''} ${isSelected ? 'ring-1 ring-accent' : ''}`}
+                    onClick={() => isSelectable && lineNum && onLineToggle(lineNum)}
+                  >
+                    <span className="w-12 text-right text-gray-600 select-none shrink-0 px-1">
+                      {line.oldNum ?? ''}
                     </span>
-                  )}
-                </div>
+                    <span className="w-12 text-right text-gray-600 select-none shrink-0 px-1">
+                      {line.newNum ?? ''}
+                    </span>
+                    <span className={`${textClass} px-2 whitespace-pre flex-1 overflow-hidden`}>
+                      {language && viewMode === 'syntax' && line.type !== 'header' ? (
+                        <span dangerouslySetInnerHTML={{
+                          __html: hljs.highlight(line.text, { language }).value
+                        }} />
+                      ) : (
+                        line.text
+                      )}
+                    </span>
+                    {isSelectable && (
+                      <span className={`w-4 text-center ${isSelected ? 'text-accent' : 'text-gray-700'}`}>
+                        {isSelected ? '✓' : ''}
+                      </span>
+                    )}
+                  </div>
+                  {lineComments.map((comment, ci) => (
+                    <ReviewAnnotation
+                      key={`review-${line.newNum}-${ci}`}
+                      comment={comment}
+                      onDismiss={() => onDismissComment && onDismissComment(comment)}
+                    />
+                  ))}
+                </React.Fragment>
               );
             })}
           </div>
@@ -237,9 +359,21 @@ function InlineDiffView({ diff, filePath, selectedLines, onLineToggle, viewMode 
   );
 }
 
-function SideBySideDiffView({ diff, filePath, selectedLines, onLineToggle, viewMode }) {
+function SideBySideDiffView({ diff, filePath, selectedLines, onLineToggle, viewMode, reviewComments, onDismissComment }) {
   const hunks = useMemo(() => parseDiff(diff), [diff]);
   const language = useMemo(() => getLanguage(filePath), [filePath]);
+
+  // Build a map from line number to review comments for quick lookup
+  const commentsByLine = useMemo(() => {
+    const map = {};
+    if (reviewComments) {
+      for (const c of reviewComments) {
+        if (!map[c.line]) map[c.line] = [];
+        map[c.line].push(c);
+      }
+    }
+    return map;
+  }, [reviewComments]);
 
   if (!hunks.length) {
     return <p className="text-gray-500 text-sm">{diff || 'No changes'}</p>;
@@ -260,7 +394,7 @@ function SideBySideDiffView({ diff, filePath, selectedLines, onLineToggle, viewM
               </div>
               {hunk.lines.map((line, lineIdx) => {
                 if (line.type === 'add') return null;
-                
+
                 const isSelected = line.oldNum && selectedLines.has(line.oldNum);
                 let bgClass = '';
                 let textClass = 'text-gray-400';
@@ -310,31 +444,40 @@ function SideBySideDiffView({ diff, filePath, selectedLines, onLineToggle, viewM
                 }
 
                 const displayText = line.type === 'header' ? '' : line.text;
+                const lineComments = line.newNum ? (commentsByLine[line.newNum] || []) : [];
 
                 return (
-                  <div
-                    key={`new-${lineIdx}`}
-                    className={`flex ${bgClass} ${line.type === 'add' ? 'cursor-pointer hover:bg-surface-2' : ''} ${isSelected ? 'ring-1 ring-accent' : ''}`}
-                    onClick={() => line.type === 'add' && line.newNum && onLineToggle(line.newNum)}
-                  >
-                    <span className="w-10 text-right text-gray-600 select-none shrink-0 px-1">
-                      {line.newNum ?? ''}
-                    </span>
-                    <span className={`${textClass} px-2 whitespace-pre flex-1 overflow-hidden`}>
-                      {language && viewMode === 'syntax' && line.type !== 'header' ? (
-                        <span dangerouslySetInnerHTML={{ 
-                          __html: hljs.highlight(displayText, { language }).value 
-                        }} />
-                      ) : (
-                        displayText
-                      )}
-                    </span>
-                    {line.type === 'add' && (
-                      <span className={`w-4 text-center ${isSelected ? 'text-accent' : 'text-gray-700'}`}>
-                        {isSelected ? '✓' : ''}
+                  <React.Fragment key={`new-${lineIdx}`}>
+                    <div
+                      className={`flex ${bgClass} ${line.type === 'add' ? 'cursor-pointer hover:bg-surface-2' : ''} ${isSelected ? 'ring-1 ring-accent' : ''}`}
+                      onClick={() => line.type === 'add' && line.newNum && onLineToggle(line.newNum)}
+                    >
+                      <span className="w-10 text-right text-gray-600 select-none shrink-0 px-1">
+                        {line.newNum ?? ''}
                       </span>
-                    )}
-                  </div>
+                      <span className={`${textClass} px-2 whitespace-pre flex-1 overflow-hidden`}>
+                        {language && viewMode === 'syntax' && line.type !== 'header' ? (
+                          <span dangerouslySetInnerHTML={{
+                            __html: hljs.highlight(displayText, { language }).value
+                          }} />
+                        ) : (
+                          displayText
+                        )}
+                      </span>
+                      {line.type === 'add' && (
+                        <span className={`w-4 text-center ${isSelected ? 'text-accent' : 'text-gray-700'}`}>
+                          {isSelected ? '✓' : ''}
+                        </span>
+                      )}
+                    </div>
+                    {lineComments.map((comment, ci) => (
+                      <ReviewAnnotation
+                        key={`review-${line.newNum}-${ci}`}
+                        comment={comment}
+                        onDismiss={() => onDismissComment && onDismissComment(comment)}
+                      />
+                    ))}
+                  </React.Fragment>
                 );
               })}
             </div>
@@ -412,6 +555,8 @@ export default function GitPanel({ project }) {
   const [diffViewMode, setDiffViewMode] = useState('inline');
   const [syntaxMode, setSyntaxMode] = useState('plain');
   const [selectedLines, setSelectedLines] = useState(new Set());
+  const [reviewComments, setReviewComments] = useState([]);
+  const [reviewLoading, setReviewLoading] = useState(false);
 
   const showToast = useCallback((message, type = 'success') => {
     setToast({ message, type });
@@ -430,6 +575,7 @@ export default function GitPanel({ project }) {
     setSelectedFile(filePath);
     setDiffMode(mode);
     setSelectedLines(new Set());
+    setReviewComments([]);
     setLoadingDiff(true);
     try {
       let result;
@@ -445,6 +591,33 @@ export default function GitPanel({ project }) {
       setLoadingDiff(false);
     }
   };
+
+  // AI Review handler (Task 62)
+  const handleAiReview = useCallback(async () => {
+    if (!diff || !selectedFile) return;
+    setReviewLoading(true);
+    try {
+      const result = await window.api.aiReviewDiff(diff, selectedFile);
+      if (result.success) {
+        setReviewComments(result.comments || []);
+        if (result.comments.length === 0) {
+          showToast('AI review found no issues');
+        } else {
+          showToast(`AI review found ${result.comments.length} issue(s)`);
+        }
+      } else {
+        showToast(result.error || 'AI review failed', 'error');
+      }
+    } catch (e) {
+      showToast(`AI review failed: ${e.message}`, 'error');
+    } finally {
+      setReviewLoading(false);
+    }
+  }, [diff, selectedFile, showToast]);
+
+  const handleDismissComment = useCallback((comment) => {
+    setReviewComments(prev => prev.filter(c => c !== comment));
+  }, []);
 
   const handleLineToggle = useCallback((lineNum) => {
     setSelectedLines(prev => {
@@ -698,6 +871,7 @@ export default function GitPanel({ project }) {
               onClick={refresh}
               className="text-gray-400 hover:text-white transition text-sm"
               title="Refresh"
+              aria-label="Refresh git status"
             >
               &#8635;
             </button>
@@ -742,10 +916,12 @@ export default function GitPanel({ project }) {
             {stagedFiles.length === 0 ? (
               <p className="text-xs text-gray-600">No staged changes</p>
             ) : (
-              <div className="space-y-0.5">
+              <div className="space-y-0.5" role="listbox" aria-label="Staged files">
                 {stagedFiles.map((file) => (
                   <div
                     key={'staged-' + file.path}
+                    role="option"
+                    aria-selected={selectedFile === file.path && diffMode === 'staged'}
                     className={`w-full text-left px-2 py-1 rounded text-xs flex items-center gap-1 transition ${
                       selectedFile === file.path && diffMode === 'staged'
                         ? 'bg-surface-2 text-white'
@@ -757,6 +933,7 @@ export default function GitPanel({ project }) {
                       disabled={operationLoading === 'unstage:' + file.path}
                       className="text-warning hover:text-yellow-300 shrink-0"
                       title="Unstage"
+                      aria-label={`Unstage ${file.path}`}
                     >
                       &minus;
                     </button>
@@ -804,10 +981,12 @@ export default function GitPanel({ project }) {
             {unstagedFiles.length === 0 ? (
               <p className="text-xs text-gray-600">Working tree clean</p>
             ) : (
-              <div className="space-y-0.5">
+              <div className="space-y-0.5" role="listbox" aria-label="Unstaged files">
                 {unstagedFiles.map((file) => (
                   <div
                     key={'unstaged-' + file.path}
+                    role="option"
+                    aria-selected={selectedFile === file.path && diffMode === 'unstaged'}
                     className={`w-full text-left px-2 py-1 rounded text-xs flex items-center gap-1 transition ${
                       selectedFile === file.path && diffMode === 'unstaged'
                         ? 'bg-surface-2 text-white'
@@ -819,6 +998,7 @@ export default function GitPanel({ project }) {
                       disabled={operationLoading === 'stage:' + file.path}
                       className="text-success hover:text-green-300 shrink-0"
                       title="Stage"
+                      aria-label={`Stage ${file.path}`}
                     >
                       +
                     </button>
@@ -833,6 +1013,7 @@ export default function GitPanel({ project }) {
                       onClick={() => handleDiscard(file.path)}
                       className="text-gray-600 hover:text-danger shrink-0 ml-auto"
                       title="Discard changes"
+                      aria-label={`Discard changes to ${file.path}`}
                     >
                       &times;
                     </button>
@@ -846,15 +1027,43 @@ export default function GitPanel({ project }) {
           <div className="px-3 py-2 border-t border-surface-3">
             <div className="flex items-center justify-between mb-1">
               <h3 className="text-xs font-semibold text-gray-400 uppercase">Commit</h3>
-              <span className={`text-xs ${commitMsg.length > 72 ? 'text-warning' : 'text-gray-600'}`}>
-                {commitMsg.length}
-              </span>
+              <div className="flex items-center gap-2">
+                {/* AI commit message button (Task 61) */}
+                {stagedFiles.length > 0 && (
+                  <button
+                    onClick={async () => {
+                      setOperationLoading('ai-commit');
+                      try {
+                        const result = await window.api.generateCommitMessage(project.path);
+                        if (result.success) {
+                          setCommitMsg(result.message);
+                        } else {
+                          showToast(result.error || 'Failed to generate commit message', 'error');
+                        }
+                      } catch (e) {
+                        showToast('Failed to generate commit message', 'error');
+                      } finally {
+                        setOperationLoading(null);
+                      }
+                    }}
+                    disabled={operationLoading === 'ai-commit'}
+                    className="text-[10px] px-2 py-0.5 rounded bg-purple-600 text-white hover:bg-purple-500 transition disabled:opacity-50"
+                    title="Generate commit message with AI"
+                  >
+                    {operationLoading === 'ai-commit' ? '...' : 'AI ✨'}
+                  </button>
+                )}
+                <span className={`text-xs ${commitMsg.length > 72 ? 'text-warning' : 'text-gray-600'}`}>
+                  {commitMsg.length}
+                </span>
+              </div>
             </div>
             <textarea
               value={commitMsg}
               onChange={(e) => setCommitMsg(e.target.value)}
               placeholder="Commit message..."
               rows={3}
+              aria-label="Commit message"
               className="w-full text-xs bg-surface-0 border border-surface-3 rounded px-2 py-1.5 text-gray-200 placeholder-gray-600 resize-none focus:outline-none focus:border-accent"
             />
             <button
@@ -889,6 +1098,9 @@ export default function GitPanel({ project }) {
               )}
             </div>
           </div>
+
+          {/* Stash Manager */}
+          <StashManager projectPath={project.path} onStashChange={refresh} />
         </div>
       </div>
 
@@ -939,13 +1151,34 @@ export default function GitPanel({ project }) {
                   <button
                     onClick={() => setSyntaxMode(syntaxMode === 'plain' ? 'syntax' : 'plain')}
                     className={`text-xs px-2 py-1 rounded transition ${
-                      syntaxMode === 'syntax' 
-                        ? 'bg-green-600 text-white' 
+                      syntaxMode === 'syntax'
+                        ? 'bg-green-600 text-white'
                         : 'bg-surface-1 text-gray-400 hover:text-gray-200'
                     }`}
                     title="Toggle syntax highlighting"
                   >
                     Syntax
+                  </button>
+
+                  {/* AI Review button (Task 62) */}
+                  <button
+                    onClick={handleAiReview}
+                    disabled={reviewLoading || !diff}
+                    className={`text-xs px-2 py-1 rounded transition ${
+                      reviewComments.length > 0
+                        ? 'bg-purple-600 text-white'
+                        : 'bg-surface-1 text-gray-400 hover:text-gray-200'
+                    } disabled:opacity-50`}
+                    title="Run AI code review on this diff"
+                  >
+                    {reviewLoading ? (
+                      <span className="flex items-center gap-1">
+                        <span className="inline-block w-3 h-3 border border-white/40 border-t-white rounded-full animate-spin"></span>
+                        Reviewing...
+                      </span>
+                    ) : (
+                      'AI Review'
+                    )}
                   </button>
 
                   {/* Stage selected button */}
@@ -974,6 +1207,14 @@ export default function GitPanel({ project }) {
               )}
             </div>
 
+            {/* AI Review summary (Task 62) */}
+            {reviewComments.length > 0 && (
+              <ReviewSummary
+                comments={reviewComments}
+                onClearAll={() => setReviewComments([])}
+              />
+            )}
+
             {/* Diff content */}
             <div className="flex-1 overflow-auto">
               {loadingDiff ? (
@@ -987,6 +1228,8 @@ export default function GitPanel({ project }) {
                   selectedLines={selectedLines}
                   onLineToggle={handleLineToggle}
                   viewMode={syntaxMode}
+                  reviewComments={reviewComments}
+                  onDismissComment={handleDismissComment}
                 />
               ) : (
                 <InlineDiffView
@@ -995,6 +1238,8 @@ export default function GitPanel({ project }) {
                   selectedLines={selectedLines}
                   onLineToggle={handleLineToggle}
                   viewMode={syntaxMode}
+                  reviewComments={reviewComments}
+                  onDismissComment={handleDismissComment}
                 />
               )}
             </div>
